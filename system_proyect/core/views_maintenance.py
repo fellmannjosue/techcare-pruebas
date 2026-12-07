@@ -23,17 +23,12 @@ _AREA_LABELS = {
 }
 
 
-def _usuarios_area(area):
-    qs = User.objects.filter(is_active=True).exclude(email='').exclude(is_superuser=True)
-    if area == 'staff':
-        return qs.filter(is_staff=True)
-    elif area == 'all':
-        return qs  # <--- hecho por claude code: "Todas las áreas" incluye staff + maestros
-    else:
-        grupos = _AREA_GROUPS.get(area, ())
-        if grupos:
-            return qs.filter(groups__name__in=grupos).distinct()
-    return qs
+def destinatarios(config):
+    """<--- hecho por claude code (01-dic-2026): correos de quienes REALMENTE quedan bloqueados (misma regla del middleware).
+    Antes se avisaba a toda el área aunque se hubieran elegido solo algunos usuarios."""
+    from core.middleware import _audiencia_afectada
+    qs = User.objects.filter(is_active=True, is_superuser=False).exclude(email='')
+    return [u.email for u in qs if _audiencia_afectada(u, config)]
 
 
 def _html_correo(icono, titulo, color, parrafos_html):
@@ -75,8 +70,8 @@ def _html_correo(icono, titulo, color, parrafos_html):
 </html>"""
 
 
-def _enviar_async(usuarios_qs, asunto, html, texto):
-    lista = list(usuarios_qs.values_list('email', flat=True))
+def _enviar_async(correos, asunto, html, texto):
+    lista = list(correos)
 
     def _send():
         for email in lista:
@@ -90,7 +85,7 @@ def _enviar_async(usuarios_qs, asunto, html, texto):
     Thread(target=_send, daemon=True).start()
 
 
-def enviar_correo_inicio(area, mensaje, end_time_str):
+def enviar_correo_inicio(area, mensaje, end_time_str, correos):
     area_label = _AREA_LABELS.get(area, area)
     fin_info = ''
     fin_texto = ''
@@ -116,10 +111,10 @@ def enviar_correo_inicio(area, mensaje, end_time_str):
         f'{mensaje}{fin_texto}\n\n'
         'Recibirás otro correo cuando el sistema esté disponible nuevamente.'
     )
-    _enviar_async(_usuarios_area(area), '[TechCare] Sistema en mantenimiento', html, texto)
+    _enviar_async(correos, '[TechCare] Sistema en mantenimiento', html, texto)
 
 
-def enviar_correo_fin(area):
+def enviar_correo_fin(area, correos):
     area_label = _AREA_LABELS.get(area, area)
     parrafos = [
         f'El sistema TechCare (<strong>{area_label}</strong>) ya está disponible nuevamente.',
@@ -130,74 +125,153 @@ def enviar_correo_fin(area):
         f'El sistema TechCare ({area_label}) ha vuelto a estar disponible.\n\n'
         'Ya puedes ingresar con normalidad. Gracias por tu paciencia.'
     )
-    _enviar_async(_usuarios_area(area), '[TechCare] Sistema disponible nuevamente', html, texto)
+    _enviar_async(correos, '[TechCare] Sistema disponible nuevamente', html, texto)
+
+
+# ── CAMBIO DE ESTADO ───────────────────────────────────────────────────────────
+# <--- hecho por claude code (01-dic-2026): activar y desactivar son acciones EXPLÍCITAS (antes un solo botón invertía el
+# estado a ciegas: «Activar» con la página desactualizada lo apagaba) y un candado evita dos cambios a la vez.
+_LLAVE_CAMBIO = 'tc_mantenimiento_cambio'
+AREAS = ('all', 'bilingue', 'colegio', 'staff')
+
+
+def _estado(config):
+    crudo = getattr(config, 'MAINTENANCE_BLOCKED_USERS', '') or ''
+    return {
+        'ok':            True,
+        'activo':        bool(config.MAINTENANCE_MODE),
+        'area':          getattr(config, 'MAINTENANCE_AREA', 'all'),
+        'end_time':      getattr(config, 'MAINTENANCE_END_TIME', ''),
+        'message':       getattr(config, 'MAINTENANCE_MESSAGE', ''),
+        'blocked_users': [e.strip() for e in crudo.split(',') if e.strip()],
+    }
+
+
+def leer_fin(valor):
+    """Fecha de fin como datetime naive (hora de Honduras), o None si está vacía o no es válida."""
+    try:
+        fin = dt.datetime.fromisoformat((valor or '').strip())
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return fin if fin.tzinfo is None else None
+
+
+def _apagar(config):
+    """Apaga el mantenimiento y devuelve al bloqueo por formulario el área y los usuarios que tenía antes."""
+    area, correos = getattr(config, 'MAINTENANCE_AREA', 'all'), destinatarios(config)
+    previa = None
+    try:
+        previa = json.loads(getattr(config, 'MAINTENANCE_AUDIENCIA_PREVIA', '') or 'null')
+    except ValueError:
+        pass
+    config.MAINTENANCE_MODE     = False
+    config.MAINTENANCE_END_TIME = ''
+    if isinstance(previa, dict):
+        config.MAINTENANCE_AREA          = previa.get('area') if previa.get('area') in AREAS else 'all'
+        config.MAINTENANCE_BLOCKED_USERS = str(previa.get('usuarios') or '')
+    config.MAINTENANCE_AUDIENCIA_PREVIA = ''
+    enviar_correo_fin(area, correos)
+
+
+def apagar_si_vencio(config):
+    """Lo llama el middleware. True si el mantenimiento ya terminó (lo apaga UNA sola petición, con un solo correo)."""
+    from django.core.cache import cache
+    fin = leer_fin(getattr(config, 'MAINTENANCE_END_TIME', ''))
+    if fin is None or dt.datetime.now() < fin:
+        return False
+    if cache.add(_LLAVE_CAMBIO, 1, 30):
+        try:
+            # se vuelve a leer dentro del candado: otra petición pudo apagarlo o activarlo con otra fecha
+            fin = leer_fin(getattr(config, 'MAINTENANCE_END_TIME', ''))
+            if config.MAINTENANCE_MODE and fin is not None and dt.datetime.now() >= fin:
+                _apagar(config)
+        finally:
+            cache.delete(_LLAVE_CAMBIO)
+    return True
 
 
 # ── VISTAS ─────────────────────────────────────────────────────────────────────
+
+def _cuerpo(request):
+    try:
+        body = json.loads(request.body or b'{}')
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def _error(mensaje, status=400, **extra):
+    return JsonResponse({'ok': False, 'error': mensaje, **extra}, status=status)
+
 
 @login_required
 @require_POST
 def toggle_mantenimiento(request):
     if not request.user.is_superuser:
-        return JsonResponse({'ok': False, 'error': 'Sin permisos'}, status=403)
+        return _error('Sin permisos', 403)
 
     from constance import config
+    from django.core.cache import cache
+    from core.seguridad_eventos import evento
 
-    body = {}
+    body = _cuerpo(request)
+    if body is None:
+        return _error('Los datos enviados no son válidos.')
+    accion = body.get('accion')
+    if accion not in ('activar', 'desactivar'):
+        return _error('La página está desactualizada. Recárgala con Ctrl+F5. No se cambió nada.', 409)
+
+    if not cache.add(_LLAVE_CAMBIO, 1, 30):
+        return _error('Ya se está aplicando un cambio. Espera unos segundos.', 409)
     try:
-        body = json.loads(request.body or b'{}')
-    except Exception:
-        pass
+        if (accion == 'activar') == bool(config.MAINTENANCE_MODE):
+            return JsonResponse({**_estado(config), 'sin_cambios': True})   # ya estaba así: ni cambia ni manda correos
 
-    if config.MAINTENANCE_MODE:
-        area_actual = getattr(config, 'MAINTENANCE_AREA', 'all')
-        config.MAINTENANCE_MODE          = False
-        config.MAINTENANCE_END_TIME      = ''
-        config.MAINTENANCE_BLOCKED_USERS = ''
-        enviar_correo_fin(area_actual)
-    else:
-        area         = body.get('area', 'all').strip() or 'all'
-        mensaje      = body.get('message', '').strip() or config.MAINTENANCE_MESSAGE
-        end_time     = body.get('end_time', '').strip()
-        blocked_list = body.get('blocked_users', [])
-        blocked_str  = ','.join(e.strip().lower() for e in blocked_list if e.strip())
+        if accion == 'desactivar':
+            _apagar(config)
+            evento('mantenimiento_desactivado', request)
+            return JsonResponse(_estado(config))
 
+        area, usuarios = body.get('area'), body.get('blocked_users')
+        mensaje, end_time = body.get('message') or '', body.get('end_time') or ''
+        if area not in AREAS:
+            return _error('Elige un área válida.')
+        if (not isinstance(usuarios, list) or not all(isinstance(e, str) for e in usuarios)
+                or not isinstance(mensaje, str) or not isinstance(end_time, str)):
+            return _error('Los datos enviados no son válidos.')
+        end_time = end_time.strip()
+        if end_time:
+            fin = leer_fin(end_time)
+            if fin is None:
+                return _error('La fecha de fin no es válida.')
+            if fin <= dt.datetime.now():
+                return _error('La fecha de fin ya pasó. Elige una fecha futura.')
+        usuarios = sorted({e.strip().lower() for e in usuarios if e.strip()})
+
+        config.MAINTENANCE_AUDIENCIA_PREVIA = json.dumps({
+            'area': getattr(config, 'MAINTENANCE_AREA', 'all'),
+            'usuarios': getattr(config, 'MAINTENANCE_BLOCKED_USERS', '') or ''})
         config.MAINTENANCE_AREA          = area
-        config.MAINTENANCE_MESSAGE       = mensaje
+        config.MAINTENANCE_MESSAGE       = mensaje.strip() or config.MAINTENANCE_MESSAGE
         config.MAINTENANCE_END_TIME      = end_time
-        config.MAINTENANCE_BLOCKED_USERS = blocked_str
+        config.MAINTENANCE_BLOCKED_USERS = ','.join(usuarios)
         config.MAINTENANCE_MODE          = True
-        enviar_correo_inicio(area, mensaje, end_time)
-
-    blocked_raw = getattr(config, 'MAINTENANCE_BLOCKED_USERS', '')
-    blocked_out = [e for e in blocked_raw.split(',') if e.strip()]
-
-    return JsonResponse({
-        'ok':            True,
-        'activo':        config.MAINTENANCE_MODE,
-        'area':          getattr(config, 'MAINTENANCE_AREA', 'all'),
-        'end_time':      getattr(config, 'MAINTENANCE_END_TIME', ''),
-        'message':       getattr(config, 'MAINTENANCE_MESSAGE', ''),
-        'blocked_users': blocked_out,
-    })
+        enviar_correo_inicio(area, config.MAINTENANCE_MESSAGE, end_time, destinatarios(config))
+        evento('mantenimiento_activado', request, area=area, usuarios=len(usuarios) or 'todos', fin=end_time)
+        return JsonResponse(_estado(config))
+    finally:
+        cache.delete(_LLAVE_CAMBIO)
 
 
 @login_required
 @require_GET
 def estado_mantenimiento(request):
     if not request.user.is_superuser:
-        return JsonResponse({'ok': False, 'error': 'Sin permisos'}, status=403)
+        return _error('Sin permisos', 403)
     from constance import config
-    blocked_raw = getattr(config, 'MAINTENANCE_BLOCKED_USERS', '')
-    blocked_out = [e for e in blocked_raw.split(',') if e.strip()]
-    return JsonResponse({
-        'ok':            True,
-        'activo':        config.MAINTENANCE_MODE,
-        'area':          getattr(config, 'MAINTENANCE_AREA', 'all'),
-        'end_time':      getattr(config, 'MAINTENANCE_END_TIME', ''),
-        'message':       getattr(config, 'MAINTENANCE_MESSAGE', ''),
-        'blocked_users': blocked_out,
-    })
+    resp = JsonResponse(_estado(config))
+    resp['Cache-Control'] = 'no-store'
+    return resp
 
 
 # ── BLOQUEO POR FORMULARIO ─────────────────────────────────────────────────────
@@ -230,11 +304,13 @@ def modulos_guardar(request):
     # <--- hecho por claude code: el bloqueo por formulario también persiste su AUDIENCIA
     # (área + usuarios). Antes esos campos solo se guardaban al activar el mantenimiento
     # general, así que elegir un docente aquí no tenía ningún efecto.
-    if 'area' in body:
+    # <--- hecho por claude code (01-dic-2026): con el mantenimiento general ACTIVO no se toca su área ni sus usuarios
+    activo = bool(config.MAINTENANCE_MODE)
+    if 'area' in body and not activo:
         area = str(body.get('area') or 'all').strip()
         if area in {'all', 'staff', 'bilingue', 'colegio'}:
             config.MAINTENANCE_AREA = area
-    if 'blocked_users' in body:
+    if 'blocked_users' in body and not activo:
         correos = body.get('blocked_users') or []
         config.MAINTENANCE_BLOCKED_USERS = ','.join(
             e.strip().lower() for e in correos if str(e).strip()
@@ -245,6 +321,7 @@ def modulos_guardar(request):
     return JsonResponse({
         'ok': True,
         'modulos': estados,
+        'audiencia_fija': activo,
         'area': getattr(config, 'MAINTENANCE_AREA', 'all'),
         'blocked_users': [e for e in blocked_raw.split(',') if e.strip()],
     })

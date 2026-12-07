@@ -1,0 +1,60 @@
+{% load static l10n %}
+{# <--- hecho por claude code (27-nov-2026): rack en PDF (WeasyPrint); el CSS se carga del disco en la vista #}
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Rack {{ g.nombre }}</title>
+<link rel="stylesheet" href="{% static 'red/css/rack_pdf.css' %}"></head>
+<body>{% localize off %}
+<header class="cab">
+  {% if logo %}<img class="logo" src="{{ logo }}" alt="">{% endif %}
+  <div class="cab-txt">
+    <div class="org">Asociación Nuevo Amanecer · ANA Network Manager</div>
+    <h1>{{ g.nombre }}</h1>
+    <div class="meta">{% if g.codigo %}{{ g.codigo }} · {% endif %}{{ unidades }}U{% if g.ubicacion %} · {{ g.ubicacion.nombre }}{% if g.ubicacion.edificio %} · {{ g.ubicacion.edificio.nombre }}{% if g.ubicacion.edificio.area %} ({{ g.ubicacion.edificio.get_area_display }}){% endif %}{% endif %}{% endif %}</div>
+  </div>
+  <div class="cab-der">{{ total }} equipo{{ total|pluralize }}<br>{{ fecha|date:"d/m/Y H:i" }}</div>
+</header>
+
+<section class="racks">
+  {% for c in caras %}
+  <div class="rack-col">
+    <div class="rack-tit">{{ c.nombre }} <span>{{ c.n }}</span></div>
+    <div class="rack-fila">
+      <div class="regla" style="height:{{ alto_pt }}pt">
+        {% for r in reglas %}{% if mostrar_impar or r.u|divisibleby:2 %}<div class="ru" style="top:{{ r.top }}pt;height:{{ u_pt }}pt;line-height:{{ u_pt }}pt">{{ r.u }}</div>{% endif %}{% endfor %}
+      </div>
+      <div class="gab"><div class="cuerpo" style="height:{{ alto_pt }}pt">
+        {% for r in reglas %}<div class="linea" style="top:{{ r.top }}pt"></div>{% endfor %}
+        {% for b in c.cajas %}
+        <div class="eq t-{{ b.tipo }}{% if b.sobre %} sobre{% endif %}" style="top:{{ b.top }}pt;height:{{ b.alto }}pt;left:{{ b.izq }}%;width:{{ b.ancho }}%;font-size:{% if b.sobre or b.ancho < 50 %}6{% elif u_pt < 12 %}6.5{% else %}7.5{% endif %}pt">
+          <div class="eq-in"><span class="nom">{{ b.nombre }}</span>{% if b.ancho > 49 %}<span class="u">{{ b.u_txt }}</span>{% endif %}</div>
+        </div>
+        {% endfor %}
+        {% if not c.cajas %}<div class="vacio">Sin equipos registrados</div>{% endif %}
+      </div></div>
+    </div>
+  </div>
+  {% endfor %}
+  {% if foto %}
+  <div class="foto-col"><div class="rack-tit">Fotografía</div><img src="{{ foto }}" alt=""></div>
+  {% endif %}
+</section>
+
+<section class="lista">
+  <h2>Equipos del gabinete</h2>
+  {% for c in caras %}{% if c.lista %}
+  <h3>{{ c.nombre }}</h3>
+  <table>
+    <thead><tr><th class="c-u">U</th><th>Equipo</th><th class="c-t">Tipo</th><th>Vinculado a</th><th>Observaciones</th></tr></thead>
+    <tbody>
+    {% for i in c.lista %}
+    <tr><td class="c-u">U{{ i.u_pos }}{% if i.u_alto > 1 %}–{{ i.u_pos|add:i.u_alto|add:"-1" }}{% endif %}</td>
+        <td><span class="pt t-{{ i.tipo }}"></span>{{ i.nombre }}</td><td class="c-t">{{ i.tipo_txt }}</td>
+        <td>{{ i.ref|default:"—" }}{% if i.ip %} · {{ i.ip }}{% endif %}</td><td>{{ i.obs|default:"" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}{% endfor %}
+  {% if g.observaciones %}<p class="obs"><b>Observaciones del gabinete:</b> {{ g.observaciones }}</p>{% endif %}
+</section>
+<footer class="pie">Generado por {{ usuario }} · TechCare</footer>
+{% endlocalize %}</body></html>

@@ -93,7 +93,7 @@
               <span class="badge bg-cyan-lt text-cyan te-badge-{{ r.pk }}"><i class="ti ti-clock-bolt me-1"></i>{% if item.tiempo_extra_min > 0 %}{{ item.tiempo_extra_hrs }} h{% else %}—{% endif %}</span>
             </button>
           </td>
-          <td class="text-center font-monospace fw-semibold">{% if item.p_trab_manual %}{{ item.p_hecho_h }} h <button type="button" class="btn btn-sm btn-ghost-primary px-1 py-0 btn-trab-manual" data-pk="{{ r.pk }}" data-nombre="{{ r.nombre_empleado }}" title="Registrar horas trabajadas (manual)"><i class="ti ti-pencil-plus"></i></button><div class="text-muted small fw-normal">registro manual{% if item.p_perm_comp_h %} + {{ item.p_perm_comp_h }} h de permisos{% endif %}</div>{% if item.p_permisos_dias > 0 and item.p_horas_hechas_h > 0 %}<div class="text-muted small fw-normal">+{{ item.p_horas_hechas_h }} h a los 3 días</div>{% endif %}</td>{% else %}{{ item.p_hecho_h }} h <i class="ti ti-info-circle text-blue al-info fw-normal" tabindex="0" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Compensado + T. extra: {{ item.comp_mas_te_hrs }} h · Permisos compensatorio: +{{ item.p_perm_comp_h }} h · Tiempo receso: −{{ item.p_receso_h }} h · Total trabajado: {{ item.p_trabajadas_total_h }} h"></i>{% if item.p_permisos_dias > 0 and item.p_horas_hechas_h > 0 %}<div class="text-muted small fw-normal" title="Lo hecho por encima de lo que debe va a los 3 días de permiso (tab 3)">+{{ item.p_horas_hechas_h }} h a los 3 días</div>{% elif item.p_de_mas > 0 and item.p_debe_h > 0 %}<div class="text-muted small fw-normal">+{{ item.p_de_mas }} h de más</div>{% endif %}</td>{% endif %}{# <--- hecho por claude code (11-nov-2026): muestra lo hecho HASTA lo que debe; Santos = registro manual (ventana) #}
+          <td class="text-center font-monospace fw-semibold">{% if item.p_trab_manual %}{{ item.p_hecho_h }} h <button type="button" class="btn btn-sm btn-ghost-primary px-1 py-0 btn-trab-manual" data-pk="{{ r.pk }}" data-nombre="{{ r.nombre_empleado }}" title="Registrar horas trabajadas (manual)"><i class="ti ti-pencil-plus"></i></button><div class="text-muted small fw-normal">registro manual{% if item.p_perm_comp_h %} − {{ item.p_perm_comp_h }} h de permisos{% endif %}</div>{% if item.p_permisos_dias > 0 and item.p_horas_hechas_h > 0 %}<div class="text-muted small fw-normal">+{{ item.p_horas_hechas_h }} h a los 3 días</div>{% endif %}</td>{% else %}{{ item.p_hecho_h }} h <i class="ti ti-info-circle text-blue al-info fw-normal" tabindex="0" role="button" data-bs-toggle="tooltip" data-bs-placement="top" title="Compensado + T. extra: {{ item.comp_mas_te_hrs }} h · Permisos compensatorio: −{{ item.p_perm_comp_h }} h · Tiempo receso: −{{ item.p_receso_h }} h · Total trabajado: {{ item.p_trabajadas_total_h }} h"></i>{% if item.p_permisos_dias > 0 and item.p_horas_hechas_h > 0 %}<div class="text-muted small fw-normal" title="Lo hecho por encima de lo que debe va a los 3 días de permiso (tab 3)">+{{ item.p_horas_hechas_h }} h a los 3 días</div>{% elif item.p_de_mas > 0 and item.p_debe_h > 0 %}<div class="text-muted small fw-normal">+{{ item.p_de_mas }} h de más</div>{% endif %}</td>{% endif %}{# <--- hecho por claude code (11-nov-2026): muestra lo hecho HASTA lo que debe; Santos = registro manual (ventana) #}
           <td class="text-center table-warning">{% if item.p_debe_h <= 0 or item.p_pendiente_h == 0 %}<span class="badge bg-green-lt text-green"><i class="ti ti-circle-check me-1"></i>0 h</span>{% else %}<span class="badge bg-red-lt text-red font-monospace">{{ item.p_pendiente_h }} h</span>{% endif %}</td>
           <td class="text-center">
             <button class="btn btn-sm btn-ghost-secondary btn-set-tomado px-2 py-0" data-pk="{{ r.pk }}" data-nombre="{{ r.nombre_empleado }}" data-valor="{% if item.tomado_es_override %}{{ item.tomado_hrs|unlocalize }}{% endif %}" title="{% if request.user.is_superuser %}Editar tiempo tomado{% else %}Ver detalle del tiempo tomado{% endif %}">
@@ -153,13 +153,13 @@
 {# <--- hecho por claude code (20-nov-2026): tab 4 «Detalle horas trabajadas» — SOLO LECTURA, mismos datos de la columna Horas trabajadas del tab 2 #}
 <div class="tab-pane fade" id="ptab-detalle">
   <div class="d-flex justify-content-end mb-2"><a class="btn btn-sm btn-success" href="?{% if request.GET.anio %}anio={{ request.GET.anio|urlencode }}&amp;{% endif %}xlsx=detalle"><i class="ti ti-file-spreadsheet me-1"></i>Descargar Excel</a></div>{# <--- hecho por claude code (20-nov-2026): Excel del tab 4 #}
-  <div class="alert alert-info py-2 small mb-3"><i class="ti ti-info-circle me-1"></i>De dónde sale la columna <b>Horas trabajadas</b> del tab 2. <b>Total trabajado = Compensado (marcas del reloj) + Tiempo extra autorizado + Permisos compensatorio − Tiempo de receso de más.</b> De ese total cuenta para la deuda hasta lo que <b>debe</b>; lo que pasa de ahí va a los <b>3 días</b> (quien tiene ese derecho) o queda <b>de más</b>. Haga clic en un empleado para ver el detalle. Esta pestaña no cambia nada.</div>
+  <div class="alert alert-info py-2 small mb-3"><i class="ti ti-info-circle me-1"></i>De dónde sale la columna <b>Horas trabajadas</b> del tab 2. <b>Total trabajado = Compensado (marcas del reloj) + Tiempo extra autorizado − Permisos compensatorio − Tiempo de receso de más.</b> De ese total cuenta para la deuda hasta lo que <b>debe</b>; lo que pasa de ahí va a los <b>3 días</b> (quien tiene ese derecho) o queda <b>de más</b>. Haga clic en un empleado para ver el detalle. Esta pestaña no cambia nada.</div>
   <div class="card"><div class="table-responsive"><table class="table table-sm table-vcenter mb-0 det-trab">
     <thead><tr>
       <th>Empleado</th>
       <th class="text-center">Compensado<div class="text-muted small fw-normal">marcas del reloj</div></th>
       <th class="text-center">+ Tiempo extra<div class="text-muted small fw-normal">autorizado</div></th>
-      <th class="text-center">+ Permisos<div class="text-muted small fw-normal">compensatorio</div></th>
+      <th class="text-center">− Permisos<div class="text-muted small fw-normal">compensatorio</div></th>
       <th class="text-center">− Receso<div class="text-muted small fw-normal">de más</div></th>
       <th class="text-center table-success">= Total trabajado</th>
       <th class="text-center">Debe</th>
@@ -169,7 +169,7 @@
     </tr></thead>
     <tbody>
     {% for item in registros_data %}{% with r=item.r d=item.p_det %}{% if d %}
-      <tr class="det-fila" data-bs-toggle="collapse" data-bs-target="#det-{{ r.pk }}" aria-expanded="false" role="button">
+      <tr class="det-fila" data-emp="{{ r.emp_code }}" data-bs-toggle="collapse" data-bs-target="#det-{{ r.pk }}" aria-expanded="false" role="button">
         <td><i class="ti ti-chevron-right det-ico me-1 text-muted"></i><span class="fw-semibold">{{ r.nombre_empleado }}</span> <span class="text-muted small">{{ r.emp_code }}</span></td>
         {% if d.manual %}
         <td class="text-center font-monospace" colspan="2"><span class="badge bg-azure-lt text-azure">registro manual</span> {{ d.manual_h }} h</td>
@@ -177,7 +177,7 @@
         <td class="text-center font-monospace">{{ d.comp_h }} h{% if d.comp_override %}<div class="text-muted small">puesto a mano</div>{% endif %}</td>
         <td class="text-center font-monospace">{% if d.te_h %}+{{ d.te_h }} h<div class="text-muted small">{{ d.te_list|length }} registro{{ d.te_list|length|pluralize }}</div>{% else %}—{% endif %}</td>
         {% endif %}
-        <td class="text-center font-monospace">{% if d.perm_h %}+{{ d.perm_h }} h{% else %}—{% endif %}</td>
+        <td class="text-center font-monospace">{% if d.perm_h %}−{{ d.perm_h }} h{% else %}—{% endif %}</td>
         <td class="text-center font-monospace text-danger">{% if d.receso_h %}−{{ d.receso_h }} h{% else %}—{% endif %}</td>
         <td class="text-center font-monospace fw-bold table-success">{{ d.total_h }} h</td>
         <td class="text-center font-monospace">{{ d.debe_h }} h</td>
@@ -208,7 +208,7 @@
           <div class="col-lg-3"><div class="fw-semibold mb-1"><i class="ti ti-file-certificate text-green me-1"></i>Permisos compensatorio</div>
             <div class="text-muted small mb-1">Sin contar los que caen en un cierre ANA</div>
             <table class="table table-sm mb-0"><tbody>
-            {% for p in d.perm_list %}<tr><td>{{ p.fecha|date:"d/m/Y" }}</td><td class="text-end font-monospace">+{{ p.h }} h</td></tr>{% empty %}<tr><td class="text-muted">Ninguno.</td></tr>{% endfor %}
+            {% for p in d.perm_list %}<tr><td>{{ p.fecha|date:"d/m/Y" }}</td><td class="text-end font-monospace">−{{ p.h }} h</td></tr>{% empty %}<tr><td class="text-muted">Ninguno.</td></tr>{% endfor %}
             </tbody></table>
             {% if d.receso_h %}<div class="mt-2 small"><i class="ti ti-coffee text-danger me-1"></i>Receso de más (desde junio 2026): <b class="text-danger">−{{ d.receso_h }} h</b></div>{% endif %}
           </div>
@@ -223,7 +223,7 @@
             {% for x in d.diario.filas %}<tr class="{% if x.es_fin %}table-success fw-bold{% elif x.despues %}det-despues{% endif %}">
               <td>{{ x.fecha|date:"d/m/Y" }}</td><td class="text-center">{{ x.dia_sem }}</td>
               {% if not d.manual %}<td class="text-center font-monospace">{{ x.entrada|time:"H:i"|default:"—" }}</td><td class="text-center font-monospace">{% if x.salida and x.salida != x.entrada %}{{ x.salida|time:"H:i" }}{% else %}—{% endif %}</td><td class="text-end font-monospace">{{ x.comp_min|default:"—" }}</td><td class="text-end font-monospace">{{ x.te_min|default:"—" }}</td>{% else %}<td class="text-end font-monospace">{{ x.manual_h|default:"—" }}</td>{% endif %}
-              <td class="text-end font-monospace">{{ x.perm_h|default:"—" }}</td>
+              <td class="text-end font-monospace">{% if x.perm_h %}−{{ x.perm_h }}{% else %}—{% endif %}</td>
               <td class="text-end font-monospace">{{ x.dia_h }}</td><td class="text-end font-monospace fw-semibold">{{ x.acum_h }}</td>
               <td class="text-end font-monospace">{% if x.falta_h %}{{ x.falta_h }}{% else %}<i class="ti ti-circle-check text-green"></i>{% endif %}</td>
               <td class="small">{% if x.es_fin %}<span class="badge bg-green-lt text-green">Completó aquí</span> {% endif %}{{ x.razon }}</td>

@@ -6,12 +6,41 @@ from django.dispatch import receiver
 User = get_user_model()
 
 
+class RegistroAccesoQuerySet(models.QuerySet):
+    def reales(self):
+        """<--- hecho por claude code (24-nov-2026): sin los accesos de pruebas internas (no cuentan en totales ni gráficas)."""
+        return self.filter(es_prueba=False)
+
+
 class RegistroAcceso(models.Model):
+    CIERRES = [('logout', 'Cerró sesión'), ('inactividad', 'Por inactividad')]
     usuario    = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='accesos')
     username   = models.CharField(max_length=150)
     ip         = models.GenericIPAddressField(null=True, blank=True)
     agente     = models.TextField(blank=True)
     fecha_hora = models.DateTimeField(auto_now_add=True)
+    # <--- hecho por claude code (24-nov-2026): salida, duración y pruebas internas
+    es_prueba  = models.BooleanField('Prueba interna', default=False, db_index=True,
+                                     help_text='Acceso sin navegador o desde el propio servidor (pruebas). No cuenta en totales.')
+    salida     = models.DateTimeField('Salida', null=True, blank=True)
+    cierre     = models.CharField('Cómo salió', max_length=12, choices=CIERRES, blank=True, default='')
+    ultima_actividad = models.DateTimeField('Última actividad', null=True, blank=True)
+
+    objects = RegistroAccesoQuerySet.as_manager()
+
+    @property
+    def duracion(self):
+        """timedelta hasta la salida o, si la sesión caducó sola, hasta la última actividad registrada."""
+        fin = self.salida or self.ultima_actividad
+        return (fin - self.fecha_hora) if fin and fin >= self.fecha_hora else None
+
+    @property
+    def duracion_txt(self):
+        d = self.duracion
+        if d is None:
+            return ''
+        m = int(d.total_seconds() // 60)
+        return f'{m // 60} h {m % 60:02d} min' if m >= 60 else f'{m} min'
 
     class Meta:
         ordering = ['-fecha_hora']
@@ -20,6 +49,41 @@ class RegistroAcceso(models.Model):
 
     def __str__(self):
         return f'{self.username} — {self.fecha_hora:%d/%m/%Y %H:%M}'
+
+
+class IntentoFallido(models.Model):
+    """<--- hecho por claude code (24-nov-2026): cada intento de inicio de sesión rechazado (nunca guarda la contraseña)."""
+    MOTIVOS = [('clave', 'Contraseña incorrecta'), ('usuario', 'Usuario que no existe'),
+               ('sin_rol', 'Sin rol para entrar'), ('inactivo', 'Cuenta desactivada'),
+               ('cuenta_bloqueada', 'Cuenta bloqueada'), ('bloqueo_temporal', 'Bloqueo temporal'),
+               ('bloqueo_ip', 'IP bloqueada')]
+    username   = models.CharField('Usuario escrito', max_length=150, blank=True)
+    usuario    = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='intentos_fallidos')
+    motivo     = models.CharField(max_length=20, choices=MOTIVOS)
+    ip         = models.GenericIPAddressField(null=True, blank=True)
+    agente     = models.TextField(blank=True)
+    fecha_hora = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'accounts_intento_fallido'
+        ordering = ['-fecha_hora']
+        verbose_name = 'Intento de acceso fallido'
+        verbose_name_plural = 'Intentos de acceso fallidos'
+
+    def __str__(self):
+        return f'{self.username} — {self.get_motivo_display()} ({self.fecha_hora:%d/%m/%Y %H:%M})'
+
+
+# <--- hecho por claude code (24-nov-2026): bitácoras de acceso IMBORRABLES. pre_delete corre también en
+# queryset.delete() y en el admin, así que nadie (ni el superusuario) puede borrar una fila.
+from django.db.models.signals import pre_delete
+from django.db.models.deletion import ProtectedError
+
+
+@receiver(pre_delete, sender=RegistroAcceso, dispatch_uid='tc_acceso_imborrable')
+@receiver(pre_delete, sender=IntentoFallido, dispatch_uid='tc_intento_imborrable')
+def _bitacora_imborrable(sender, instance, **kwargs):
+    raise ProtectedError(f'{sender._meta.verbose_name_plural} es una bitácora de seguridad: no se puede borrar.', [instance])
 
 
 class PerfilUsuario(models.Model):

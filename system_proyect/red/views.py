@@ -89,6 +89,8 @@ def dashboard(request):
         # <--- hecho por claude code (04-nov-2026): accesos del módulo AGRUPADOS para el launcher «Explorar módulos» (un solo botón)
         'modulos_grupos': [
             {'label': 'Inventario', 'items': [
+                # <--- hecho por claude code (26-nov-2026): formulario principal (Campus → … → Gabinete → Switches y enlaces)
+                {'t': 'Infraestructura', 'i': 'ti-building', 'c': '#f76707', 'url': reverse('red:ubicaciones')},
                 {'t': 'VLANs',        'i': 'ti-router',       'c': '#206bc4', 'url': reverse('red:vlan_list')},
                 {'t': 'IPs actuales', 'i': 'ti-list-numbers', 'c': '#0ca678', 'url': reverse('red:ips_actuales')},
                 {'t': 'Dispositivos', 'i': 'ti-devices',      'c': '#ae3ec9', 'url': reverse('red:device_list')},
@@ -97,7 +99,6 @@ def dashboard(request):
                 {'t': 'Enlaces',      'i': 'ti-link',         'c': '#d6336c', 'url': reverse('red:link_list')},
             ]},
             {'label': 'Mapas y topología', 'items': [
-                {'t': 'Ubicaciones',  'i': 'ti-building',        'c': '#f76707', 'url': reverse('red:ubicaciones')},
                 {'t': 'Mapa campus',  'i': 'ti-map-2',          'c': '#12b886', 'url': reverse('red:planos_list')},
                 {'t': 'Topología',    'i': 'ti-topology-star-3', 'c': '#e8590c', 'url': reverse('red:topologia')},
             ]},
@@ -540,6 +541,272 @@ def ubicaciones(request):
     return render(request, 'red/ubicaciones.html', {'campus': campus, 'nav_home_url': '/'})
 
 
+# <--- hecho por claude code (26-nov-2026): UN SOLO formulario para Campus → Edificio → Ubicación → Gabinete.
+# En cada paso se elige uno existente o se crea uno nuevo; todo se guarda junto en una transacción.
+@login_required
+def ubicacion_registro(request):
+    _gate(request, escribir=True)
+    from django.db import transaction
+    from .forms import CampusSubForm, EdificioSubForm, UbicacionSubForm, GabineteSubForm
+    from .models import RackItem, Switch, NetworkLink
+    from . import escaner, registro_switches as RS
+    post = request.POST if request.method == 'POST' else None
+    files = request.FILES if request.method == 'POST' else None
+    sel = {k: (request.POST.get(k) if post else request.GET.get(k, '')) or '' for k in ('campus', 'area', 'edificio', 'ubicacion', 'gabinete')}
+    if not post and not sel['campus']:
+        primero = Campus.objects.filter(activo=True).first()
+        sel['campus'] = str(primero.pk) if primero else 'nuevo'
+    # <--- hecho por claude code (27-nov-2026): paso 2 = área (Colegio, Bilingüe, Edificio Admin, Vocacional; «sin» = edificios sin área)
+    areas_ok = {a for a, _ in Edificio.AREAS}
+    if not post and not sel['area'] and sel['edificio'].isdecimal():
+        e0 = Edificio.objects.filter(pk=int(sel['edificio'])).first()
+        if e0:
+            sel['area'] = e0.area or 'sin'
+    if sel['area'] not in areas_ok | {'sin', ''}:
+        sel['area'] = ''
+    area_val = '' if sel['area'] == 'sin' else sel['area']
+    fc = CampusSubForm(post, prefix='c')
+    fe = EdificioSubForm(post, prefix='e')
+    fu = UbicacionSubForm(post, prefix='u')
+    fg = GabineteSubForm(post, files, prefix='g')
+    errores = []
+
+    def _existente(Model, clave, **filtro):
+        v = sel[clave]
+        if v and v.isdecimal():
+            return Model.objects.filter(pk=int(v), **filtro).first()
+        return None
+
+    if post:
+        validos = True
+        campus = edificio = ubicacion = None
+        # 1) campus (obligatorio)
+        if sel['campus'] == 'nuevo':
+            validos &= fc.is_valid()
+        else:
+            campus = _existente(Campus, 'campus')
+            if not campus:
+                errores.append('Elija un campus o cree uno nuevo.'); validos = False
+        # 2) área + edificio (opcional)
+        if sel['edificio'] and not sel['area']:
+            errores.append('Elija el área del edificio (paso 2).'); validos = False
+        elif sel['edificio'] == 'nuevo':
+            validos &= fe.is_valid()
+            if sel['area'] == 'sin':
+                errores.append('Un edificio nuevo necesita su área (Colegio, Bilingüe, Edificio Admin o Vocacional).'); validos = False
+        elif sel['edificio']:
+            edificio = _existente(Edificio, 'edificio', **({'campus': campus} if campus else {}))
+            if not edificio:
+                errores.append('El edificio elegido no pertenece a ese campus.'); validos = False
+            elif (edificio.area or '') != area_val:
+                errores.append('El edificio elegido no pertenece a esa área.'); validos = False
+        # 3) ubicación (opcional, necesita edificio)
+        if sel['ubicacion'] and not sel['edificio']:
+            errores.append('Para registrar una ubicación primero elija o cree el edificio.'); validos = False
+        elif sel['ubicacion'] == 'nuevo':
+            validos &= fu.is_valid()
+            padre = fu.cleaned_data.get('padre') if hasattr(fu, 'cleaned_data') else None
+            if padre and (edificio is None or padre.edificio_id != edificio.pk):
+                fu.add_error('padre', 'Debe ser una ubicación del mismo edificio.'); validos = False
+        elif sel['ubicacion']:
+            ubicacion = _existente(Ubicacion, 'ubicacion', **({'edificio': edificio} if edificio else {}))
+            if not ubicacion:
+                errores.append('La ubicación elegida no pertenece a ese edificio.'); validos = False
+        # 4) gabinete (opcional, necesita ubicación)
+        gab = None
+        if sel['gabinete'] and not sel['ubicacion']:
+            errores.append('Para registrar un gabinete primero elija o cree la ubicación.'); validos = False
+        elif sel['gabinete'] == 'nuevo':
+            validos &= fg.is_valid()
+        elif sel['gabinete']:
+            gab = _existente(Gabinete, 'gabinete', **({'ubicacion': ubicacion} if ubicacion else {}))
+            if not gab:
+                errores.append('El gabinete elegido no pertenece a esa ubicación.'); validos = False
+        # 5) <--- hecho por claude code (26-nov-2026): switches del rack y sus enlaces (a mano)
+        filas_sw, err_sw = RS.leer_switches(post)
+        filas_dv, err_dv = RS.leer_equipos(post)
+        filas_ln, err_ln = RS.leer_enlaces(post, {f['key'] for f in filas_sw}, {f['key'] for f in filas_dv})
+        errores += err_sw + err_dv + err_ln
+        validos &= not (err_sw or err_dv or err_ln)
+        if (filas_sw or filas_dv or filas_ln) and not sel['gabinete']:
+            errores.append('Para registrar switches, equipos o enlaces primero elija o cree el gabinete.'); validos = False
+        hay_equipos = any((n or '').strip() for n in post.getlist('eq_nombre'))
+        if 'nuevo' not in sel.values() and not (filas_sw or filas_dv or filas_ln or hay_equipos):
+            errores.append('No hay nada nuevo que guardar: elija «Nuevo» en algún paso o agregue switches.'); validos = False
+
+        if validos:
+            creados = []
+
+            def _guardar(form, **padres):
+                obj = form.save(commit=False)
+                for k, v in padres.items():
+                    setattr(obj, k, v)
+                if hasattr(obj, 'creado_por'):
+                    obj.creado_por = request.user
+                if hasattr(obj, 'modificado_por'):
+                    obj.modificado_por = request.user
+                obj.save()
+                _audit(request, obj.__class__.__name__, obj, 'crear')
+                creados.append(f'{obj._meta.verbose_name} «{obj}»')
+                return obj
+
+            def _auditar(modulo, obj):
+                _audit(request, modulo, obj, 'crear')
+
+            try:
+                with transaction.atomic():
+                    if sel['campus'] == 'nuevo':
+                        campus = _guardar(fc)
+                    if sel['edificio'] == 'nuevo':
+                        edificio = _guardar(fe, campus=campus, area=area_val)
+                    if sel['ubicacion'] == 'nuevo':
+                        ubicacion = _guardar(fu, edificio=edificio)
+                    if sel['gabinete'] == 'nuevo':
+                        gab = _guardar(fg, ubicacion=ubicacion)
+                    if gab:
+                        n_eq = _guardar_equipos_rack(request, gab)
+                        if n_eq:
+                            creados.append(f'{n_eq} equipo{"s" if n_eq != 1 else ""} en el rack')
+                        n_sw, n_ln, avisos, n_dv = RS.guardar(gab, filas_sw, filas_ln, request.user, _auditar, filas_dv)
+                        if n_sw:
+                            creados.append(f'{n_sw} switch{"es" if n_sw != 1 else ""}')
+                        if n_dv:
+                            creados.append(f'{n_dv} equipo{"s" if n_dv != 1 else ""} conectado{"s" if n_dv != 1 else ""}')
+                        if n_ln:
+                            creados.append(f'{n_ln} enlace{"s" if n_ln != 1 else ""}')
+                        for a in avisos:
+                            messages.warning(request, a)
+            except RS.EnlaceInvalido as e:
+                errores.append(f'{e} No se guardó nada; corrija y vuelva a guardar.')
+            else:
+                messages.success(request, 'Guardado: ' + ', '.join(creados) + '.')
+                return redirect('red:ubicaciones')
+
+    ctx = {
+        'fc': fc, 'fe': fe, 'fu': fu, 'fg': fg, 'sel': sel, 'errores': errores,
+        'campus_list': Campus.objects.filter(activo=True),
+        'areas': Edificio.AREAS,
+        'hay_sin_area': Edificio.objects.filter(activo=True, area='').exists(),
+        'edificios': Edificio.objects.filter(activo=True).select_related('campus'),
+        'ubicaciones': Ubicacion.objects.filter(activo=True).select_related('edificio'),
+        'siguiente_ed': Edificio.siguiente_codigo(),
+        'siguiente_ub': Ubicacion.siguiente_codigo(),
+        'siguiente_gb': Gabinete.siguiente_codigo(),
+        'tipos_rack': [t for t in RackItem.TIPOS if t[0] != 'blank'],
+        'ia_disponible': escaner.disponible(),
+        # paso 5: switches y enlaces
+        'gabinetes': Gabinete.objects.filter(activo=True).select_related('ubicacion'),
+        'sw_existentes': [{'v': f's:{x.pk}', 't': f'{x.nombre} · {x.gabinete.nombre if x.gabinete else "sin gabinete"}',
+                           'p': x.cantidad_puertos + x.cantidad_puertos_sfp}
+                          for x in Switch.objects.select_related('gabinete').order_by('nombre')],
+        'dev_existentes': [{'v': f'd:{x.pk}', 't': f'{x.nombre} ({x.get_tipo_display()})'}
+                           for x in Device.objects.filter(switch__isnull=True).order_by('nombre')],
+        'vlans_lista': [{'v': x.pk, 't': f'{x.vlan_id} · {x.nombre}'} for x in VLAN.objects.order_by('vlan_id')],
+        'tipos_enlace': NetworkLink.TIPOS, 'modos_enlace': NetworkLink.MODOS,
+        'tipos_equipo': [(t, n) for t, n in Device.TIPOS if t in RS.TIPOS_EQUIPO],
+        'reintento_json': RS.filas_para_reintentar(post) if post else '',
+        'nav_home_url': '/',
+    }
+    return render(request, 'red/ubicacion_registro.html', ctx)
+
+
+def _guardar_equipos_rack(request, gab):
+    """<--- hecho por claude code (26-nov-2026): equipos que trajo el escáner con IA o el ingreso manual
+    (listas eq_tipo/eq_nombre/eq_u_pos/eq_u_alto/eq_obs, una posición por fila). Se acotan en el servidor."""
+    from .models import RackItem
+    P = request.POST
+    tipos_ok = {t for t, _ in RackItem.TIPOS}
+    caras = P.getlist('eq_cara')
+    filas = zip(P.getlist('eq_tipo'), P.getlist('eq_nombre'), P.getlist('eq_u_pos'),
+                P.getlist('eq_u_alto'), P.getlist('eq_obs'))
+    n = 0
+    for i, (tipo, nombre, u_pos, u_alto, obs) in enumerate(list(filas)[:60]):
+        cara = caras[i] if i < len(caras) and caras[i] in ('frente', 'atras') else 'frente'
+        nombre = (nombre or '').strip()[:80]
+        if not nombre:
+            continue
+        u_pos = int(u_pos) if (u_pos or '').isdecimal() else 1
+        u_alto = int(u_alto) if (u_alto or '').isdecimal() else 1
+        u_pos, u_alto = max(1, u_pos), max(1, min(u_alto, 20))
+        if gab.unidades_rack and u_pos > gab.unidades_rack:
+            u_pos = gab.unidades_rack
+        it = RackItem(gabinete=gab, nombre=nombre, tipo=tipo if tipo in tipos_ok else 'otro', cara=cara,
+                      u_pos=u_pos, u_alto=u_alto, observaciones=(obs or '').strip()[:200],
+                      creado_por=request.user, modificado_por=request.user)
+        it.save()
+        _audit(request, 'RackItem', it, 'crear')
+        n += 1
+    return n
+
+
+_ESCANER_POR_HORA = 30
+
+
+@login_required
+def gabinete_rack_json(request, pk):
+    """<--- hecho por claude code (26-nov-2026): equipos del rack de un gabinete (solo lectura) para verlo en el registro."""
+    _gate(request)
+    g = get_object_or_404(Gabinete, pk=pk)
+    from .models import RackItem
+    items = list(g.rack_items.order_by('u_pos').values('nombre', 'tipo', 'cara', 'u_pos', 'u_alto', 'color'))
+    # lo ya registrado del gabinete para el paso 5 (solo lectura; cada fila enlaza a su edición)
+    u_sw = {r.switch_id: r for r in RackItem.objects.filter(gabinete=g, switch__isnull=False)}
+    u_dv = {r.device_id: r for r in RackItem.objects.filter(gabinete=g, device__isnull=False)}
+    def _u(r):
+        return (f'U{r.u_pos}' + (f'–{r.u_pos + r.u_alto - 1}' if r.u_alto > 1 else '')) if r else '—'
+    sws = list(Switch.objects.filter(gabinete=g).order_by('nombre'))
+    switches = [{'nombre': x.nombre, 'marca': x.fabricante, 'modelo': x.modelo, 'ip': x.ip_admin or '',
+                 'puertos': x.cantidad_puertos, 'sfp': x.cantidad_puertos_sfp, 'poe': x.poe, 'u': _u(u_sw.get(x.pk)),
+                 'url': reverse('red:switch_detail', args=[x.pk])} for x in sws]
+    devs = list(Device.objects.filter(Q(gabinete=g) | Q(pk__in=list(u_dv)), switch__isnull=True).distinct().order_by('nombre'))
+    equipos = [{'tipo': x.get_tipo_display(), 'nombre': x.nombre, 'ip': x.ip or '', 'u': _u(u_dv.get(x.pk)),
+                'url': reverse('red:device_editar', args=[x.pk])} for x in devs]
+    ids = {x.pk for x in devs} | {x.device_id for x in sws if x.device_id}
+    def _p(pt):
+        return (pt.nombre or str(pt.numero)) if pt else ''
+    enlaces = [{'origen': l.dispositivo_origen.nombre, 'p_origen': _p(l.puerto_origen),
+                'destino': l.dispositivo_destino.nombre, 'p_destino': _p(l.puerto_destino),
+                'tipo': l.get_tipo_display(), 'modo': l.get_modo_display(),
+                'vlan': str(l.vlan_nativa.vlan_id) if l.vlan_nativa else '', 'vlans': l.vlans_permitidas,
+                'url': reverse('red:link_editar', args=[l.pk])}
+               for l in NetworkLink.objects.filter(Q(dispositivo_origen__in=ids) | Q(dispositivo_destino__in=ids))
+               .select_related('dispositivo_origen', 'dispositivo_destino', 'puerto_origen', 'puerto_destino', 'vlan_nativa')
+               .order_by('dispositivo_origen__nombre')] if ids else []
+    return JsonResponse({'ok': True, 'nombre': g.nombre, 'unidades': g.unidades_rack or 42, 'items': items,
+                         'registrado': {'switches': switches, 'equipos': equipos, 'enlaces': enlaces}})
+
+
+@login_required
+def gabinete_escanear(request):
+    """<--- hecho por claude code (26-nov-2026): foto del gabinete → IA → U totales + equipos (solo prellena)."""
+    _gate(request, escribir=True)
+    if request.method != 'POST':
+        return JsonResponse({'ok': False, 'error': 'Método no permitido.'}, status=405)
+    from django.core.cache import cache
+    from . import escaner
+    clave = f'red_escaner:{request.user.pk}'
+    usos = cache.get(clave, 0)
+    if usos >= _ESCANER_POR_HORA:
+        return JsonResponse({'ok': False, 'error': 'Llegó al límite de escaneos de esta hora. Use el ingreso manual.'}, status=429)
+    fotos = request.FILES.getlist('foto')
+    if not fotos:
+        return JsonResponse({'ok': False, 'error': 'Tome o elija al menos una foto del gabinete.'}, status=400)
+    if len(fotos) > escaner.MAX_FOTOS:
+        return JsonResponse({'ok': False, 'error': f'Máximo {escaner.MAX_FOTOS} fotos por escaneo.'}, status=400)
+    cache.set(clave, usos + 1, 3600)
+    notas = request.POST.getlist('nota')
+    indicaciones = request.POST.get('indicaciones', '')
+    try:
+        data = escaner.escanear(fotos, usuario=request.user.get_username(), notas=notas, indicaciones=indicaciones)
+    except escaner.EscanerError as e:
+        escaner.guardar_diagnostico(fotos, notas, indicaciones, {'error': str(e)})
+        return JsonResponse({'ok': False, 'error': str(e)}, status=422)
+    escaner.guardar_diagnostico(fotos, notas, indicaciones, data)
+    _audit(request, 'Gabinete', 'escaneo IA', 'escanear',
+           despues={'fotos': len(fotos), 'con_notas': sum(1 for n in request.POST.getlist('nota') if n.strip()), 'unidades_rack': data['unidades_rack'], 'equipos': len(data['equipos']), 'confianza': data['confianza']})
+    return JsonResponse({'ok': True, **data})
+
+
 @login_required
 def campus_form(request, pk=None):
     _gate(request, escribir=True)
@@ -577,7 +844,65 @@ def ubicacion_borrar(request, tipo, pk):
         return redirect('red:ubicaciones')
     Model, etq = modelos[tipo]
     obj = get_object_or_404(Model, pk=pk)
-    return _eliminar_generico(request, obj, 'red:ubicaciones', etq)
+    if tipo == 'campus':
+        return _eliminar_generico(request, obj, 'red:ubicaciones', etq)
+    # <--- hecho por claude code (27-nov-2026): edificio / ubicación / gabinete se eliminan con todo lo que tienen dentro
+    from django.db import transaction
+    try:
+        with transaction.atomic():
+            cuenta = _borrar_infra(obj, tipo)
+    except ProtectedError:
+        messages.error(request, f'No se puede eliminar: {etq} tiene registros dependientes (enlaces o IPs).')
+        return redirect('red:ubicaciones')
+    _audit(request, 'Infraestructura', obj, 'eliminar', despues=cuenta)
+    partes = [f"{v} {k}" for k, v in cuenta.items() if v]
+    messages.success(request, f'{etq} «{obj}» eliminado' + (f" ({', '.join(partes)})." if partes else '.'))
+    return redirect('red:ubicaciones')
+
+
+def _borrar_infra(obj, tipo):
+    """Borra un edificio, una ubicación o un gabinete con todo su contenido.
+
+    Los switches/dispositivos del gabinete se borran solo si no tienen enlaces ni IPs
+    (los creó el registro); si tienen, quedan sin gabinete (on_delete=SET_NULL).
+    """
+    cuenta = {'ubicaciones': 0, 'gabinetes': 0, 'equipos del rack': 0, 'switches': 0, 'dispositivos': 0}
+
+    def gabinete(g):
+        cuenta['equipos del rack'] += g.rack_items.count()
+        devs = list(g.dispositivos.all())
+        for s in g.switches.all():
+            if s.device_id and s.device not in devs:
+                devs.append(s.device)
+        g.rack_items.all().delete()
+        for d in devs:
+            if d.gabinete_id not in (None, g.pk) or d.ips.exists() or d.enlaces_origen.exists() or d.enlaces_destino.exists():
+                continue
+            for s in Switch.objects.filter(device=d):
+                s.delete(); cuenta['switches'] += 1
+            d.delete(); cuenta['dispositivos'] += 1
+        for s in g.switches.filter(device__isnull=True):
+            s.delete(); cuenta['switches'] += 1
+        g.delete(); cuenta['gabinetes'] += 1
+
+    def ubicacion(u):
+        for h in u.hijas.all():
+            ubicacion(h)
+        for g in u.gabinetes.all():
+            gabinete(g)
+        u.delete(); cuenta['ubicaciones'] += 1
+
+    if tipo == 'gabinete':
+        gabinete(obj)
+    elif tipo == 'ubicacion':
+        ubicacion(obj)
+    else:
+        for u in obj.ubicaciones.filter(padre__isnull=True):
+            ubicacion(u)
+        for u in obj.ubicaciones.all():
+            ubicacion(u)
+        obj.delete()
+    return cuenta
 
 
 # ═══════════════════════ Dispositivos + Interfaces ═══════════════════════
@@ -588,8 +913,22 @@ def device_list(request):
     devs = Device.objects.select_related('ubicacion', 'vlan').all()
     if q:
         devs = devs.filter(Q(nombre__icontains=q) | Q(hostname__icontains=q) | Q(ip__icontains=q) |
-                           Q(mac_principal__icontains=q) | Q(numero_serie__icontains=q))
-    return render(request, 'red/device_list.html', {'devs': devs, 'q': q, 'nav_home_url': '/'})
+                           Q(mac_principal__icontains=q) | Q(numero_serie__icontains=q) | Q(codigo_interno__icontains=q))
+    # <--- hecho por claude code (26-nov-2026): equipos que vienen del inventario, sin VLAN e IP repetidas
+    repetidas = set(Device.objects.exclude(ip__isnull=True).values('ip').annotate(n=Count('id'))
+                    .filter(n__gt=1).values_list('ip', flat=True))
+    f = request.GET.get('f', '')
+    filtros = {'inventario': Q(origen_inventario__gt=''), 'red': Q(origen_inventario=''),
+               'sin_vlan': Q(vlan__isnull=True, ip__isnull=False), 'repetida': Q(ip__in=repetidas)}
+    if f in filtros:
+        devs = devs.filter(filtros[f])
+    else:
+        f = ''
+    base = Device.objects.all()
+    conteos = {k: base.filter(v).count() for k, v in filtros.items()}
+    conteos['todos'] = base.count()
+    return render(request, 'red/device_list.html', {'devs': devs, 'q': q, 'f': f, 'conteos': conteos,
+                                                    'repetidas': repetidas, 'nav_home_url': '/'})
 
 
 @login_required
@@ -1502,4 +1841,98 @@ def export_excel(request):
     resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = 'attachment; filename=ana_red_inventario.xlsx'
     wb.save(resp)
+    return resp
+
+
+# <--- hecho por claude code (27-nov-2026): rack en PDF (frente y atrás + lista de equipos), WeasyPrint con CSS del disco
+_RACK_PDF_ALTO_PT = 400.0   # alto máximo del dibujo en la hoja carta horizontal
+
+
+def _rack_pdf_cara(items, unidades, u_pt):
+    """Coloca los equipos de una cara: las bandejas al fondo a todo lo ancho y el resto en carriles."""
+    fondo = [i for i in items if i['tipo'] == 'bandeja']
+    resto = sorted([i for i in items if i['tipo'] != 'bandeja'], key=lambda i: (-(i['u_pos'] + i['u_alto']), i['nombre']))
+    # carriles: grupos de equipos que se enciman (mismo rango de U) se reparten el ancho
+    grupos = []
+    for it in resto:
+        lo, hi = it['u_pos'], it['u_pos'] + it['u_alto'] - 1
+        g = next((g for g in grupos if lo <= g['hi'] and hi >= g['lo']), None)
+        if g:
+            g['items'].append(it); g['lo'] = min(g['lo'], lo); g['hi'] = max(g['hi'], hi)
+        else:
+            grupos.append({'lo': lo, 'hi': hi, 'items': [it]})
+    out = []
+
+    def caja(it, k, n, sobre=False):
+        top_u = min(unidades, it['u_pos'] + it['u_alto'] - 1)
+        alto_u = max(1, min(it['u_alto'], top_u - it['u_pos'] + 1))
+        return dict(it, top=round((unidades - top_u) * u_pt + 1, 2), alto=round(alto_u * u_pt - 2, 2),
+                    izq=round(100.0 * k / n, 3), ancho=round(100.0 / n, 3), sobre=sobre,
+                    u_txt=f"U{it['u_pos']}" + (f"–{it['u_pos'] + it['u_alto'] - 1}" if it['u_alto'] > 1 else ''))
+    for b in fondo:
+        out.append(caja(b, 0, 1))
+    for g in grupos:
+        carriles = []   # cada carril = lista de items que no se enciman entre sí
+        for it in g['items']:
+            lo, hi = it['u_pos'], it['u_pos'] + it['u_alto'] - 1
+            for c in carriles:
+                if all(hi < x['u_pos'] or lo > x['u_pos'] + x['u_alto'] - 1 for x in c):
+                    c.append(it); break
+            else:
+                carriles.append([it])
+        en_bandeja = any(b['u_pos'] <= g['hi'] and b['u_pos'] + b['u_alto'] - 1 >= g['lo'] for b in fondo)
+        for k, c in enumerate(carriles):
+            for it in c:
+                out.append(caja(it, k, len(carriles), sobre=en_bandeja))
+    return out
+
+
+@login_required
+def rack_pdf(request, gabinete_pk):
+    _gate(request)
+    import re as _re
+    from django.conf import settings as _st
+    from django.contrib.staticfiles import finders as _finders
+    from django.http import HttpResponse
+    from django.template.loader import render_to_string
+    from weasyprint import HTML, CSS
+    g = get_object_or_404(_Gab.objects.select_related('ubicacion__edificio__campus'), pk=gabinete_pk)
+    unidades = g.unidades_rack or 42
+    u_pt = min(26.0, _RACK_PDF_ALTO_PT / unidades)
+    tipos = dict(RackItem.TIPOS)
+    items = []
+    for it in g.rack_items.select_related('device', 'switch').all():
+        ref = it.switch or it.device
+        items.append({'nombre': it.nombre, 'tipo': it.tipo, 'tipo_txt': tipos.get(it.tipo, it.tipo), 'cara': it.cara,
+                      'u_pos': it.u_pos, 'u_alto': it.u_alto, 'obs': it.observaciones,
+                      'ref': str(ref) if ref else '', 'ip': getattr(it.device, 'ip', '') or ''})
+    caras = []
+    for clave, nombre in RackItem.CARAS:
+        de_cara = [i for i in items if i['cara'] == clave]
+        caras.append({'nombre': nombre, 'cajas': _rack_pdf_cara(de_cara, unidades, u_pt),
+                      'lista': sorted(de_cara, key=lambda i: (-i['u_pos'], i['nombre'])), 'n': len(de_cara)})
+    reglas = [{'u': u, 'top': round((unidades - u) * u_pt, 2)} for u in range(unidades, 0, -1)]
+    logo = _finders.find('mantenimiento_mecanico/logo_ana.png')
+    foto = ''
+    if g.fotografia:
+        try:
+            foto = 'file://' + g.fotografia.path
+        except Exception:
+            foto = ''
+    from django.utils import timezone
+    html = render_to_string('red/rack_pdf.html', {
+        'g': g, 'unidades': unidades, 'u_pt': round(u_pt, 2), 'alto_pt': round(unidades * u_pt, 2),
+        'caras': caras, 'reglas': reglas, 'mostrar_impar': unidades <= 24, 'total': len(items),
+        'logo': ('file://' + logo) if logo else '', 'foto': foto, 'fecha': timezone.now(),
+        'usuario': request.user.get_full_name() or request.user.username,
+    }, request=request)
+    hojas = []
+    for href in _re.findall(r'<link[^>]+href="([^"]+\.css[^"]*)"', html):
+        ruta = _finders.find(href.split('?')[0].replace(_st.STATIC_URL, '', 1))
+        if ruta:
+            hojas.append(CSS(filename=ruta))
+    pdf = HTML(string=html).write_pdf(stylesheets=hojas)
+    nombre = _re.sub(r'[^A-Za-z0-9_-]+', '_', g.nombre).strip('_') or 'rack'
+    resp = HttpResponse(pdf, content_type='application/pdf')
+    resp['Content-Disposition'] = f'inline; filename="rack_{nombre}.pdf"'
     return resp

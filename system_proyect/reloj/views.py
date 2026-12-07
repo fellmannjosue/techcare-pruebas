@@ -2745,7 +2745,7 @@ def _fecha_termino_real(it, debe_h, receso_h, trab_manual, comp_dia, te_detail, 
         for te in te_detail.get(ec, []):
             _add(te.fecha, te.minutos / 60.0)
     for f, h in perm_dia.get(ec, []):
-        _add(f, h)
+        _add(f, -h)   # <--- (04-dic-2026) el permiso compensatorio resta
     meta = debe_h + (0.0 if trab_manual else receso_h) - 0.005
     acum = 0.0
     for f in sorted(ev):
@@ -2788,7 +2788,7 @@ def _diario_trabajadas(it, debe_h, receso_h, trab_manual, marcas, perm_dia, term
     acum = 0.0; filas = []
     for f in sorted(dias):
         x = dias[f]
-        _h = x['comp_min'] / 60 + x['te_min'] / 60 + x['perm_h'] + x['manual_h']
+        _h = x['comp_min'] / 60 + x['te_min'] / 60 - x['perm_h'] + x['manual_h']   # (04-dic-2026) el permiso resta
         x['dia_h'] = round(_h, 2)
         acum += _h   # sin redondear día a día (si no, el error se acumula)
         x['acum_h'] = round(acum, 2)
@@ -2890,8 +2890,8 @@ def _xlsx_detalle_trabajadas(registros_data, anio):
                     comp, te, d['perm_h'], d['receso_h'], d['total_h'], d['debe_h'], d['cuenta_h'], d['exceso_h'], dest,
                     fin_txt, fin_f])
         detalles.append((nom, ec, d, comp, te, dest, fin_txt, fin_f))
-    hoja(ws, f'Detalle horas trabajadas {anio} — Total = Compensado + Tiempo extra + Permisos − Receso',
-         ['Empleado', 'Código', 'Origen compensado', 'Compensado (h)', '+ Tiempo extra (h)', '+ Permisos comp. (h)',
+    hoja(ws, f'Detalle horas trabajadas {anio} — Total = Compensado + Tiempo extra − Permisos − Receso',
+         ['Empleado', 'Código', 'Origen compensado', 'Compensado (h)', '+ Tiempo extra (h)', '− Permisos comp. (h)',
           '− Receso de más (h)', '= Total trabajado (h)', 'Debe (h)', 'Cuenta para la deuda (h)', 'Excedente (h)', 'Excedente va a', 'Fin', 'Fecha fin'],
          res, [26, 9, 16, 14, 14, 14, 14, 16, 11, 16, 13, 14, 20, 12], num_cols=(4, 5, 6, 7, 8, 9, 10, 11))
     for row in ws.iter_rows(min_row=4, min_col=8, max_col=8):
@@ -2935,12 +2935,12 @@ def _xlsx_detalle_trabajadas(registros_data, anio):
         usados.add(nombre.lower())
         w = wb.create_sheet(nombre)
         w['A1'] = f'{nom} ({ec}) — Horas trabajadas {anio}'; w['A1'].font = Font(bold=True, size=13)
-        w['A2'] = 'Total = Compensado + Tiempo extra + Permisos compensatorio − Receso de más'
+        w['A2'] = 'Total = Compensado + Tiempo extra − Permisos compensatorio − Receso de más'
         w['A2'].font = Font(italic=True, color='64748B')
         fila = tabla(w, 4, 'Resumen',
                      ['Concepto', 'Horas'],
                      [['Compensado (' + ('registro manual' if d['manual'] else 'puesto a mano' if d['comp_override'] else 'marcas del reloj') + ')', comp],
-                      ['+ Tiempo extra autorizado', te], ['+ Permisos compensatorio', d['perm_h']],
+                      ['+ Tiempo extra autorizado', te], ['− Permisos compensatorio', d['perm_h']],
                       ['− Receso de más', -d['receso_h'] if d['receso_h'] else 0],
                       ['= Total trabajado', d['total_h']], ['Debe', d['debe_h']],
                       ['Cuenta para la deuda', d['cuenta_h']],
@@ -3082,10 +3082,12 @@ _HOJA_EMPLEADOS = ['75', '30', '55', '79', '80', '83', '14', '56', '24', '3', '5
 _HOJA_CAMPOS = ['fecha_ingreso', 'fecha_corte', 'deuda', 'saldo_ant', 'permiso_vac', 'saldo_act',
                 'dias_necesita', 'dias_compensar', 'horas_compensar', 'horas_compensada',
                 'disponible_extra', 'total_trabajado', 'saldo_final',
-                'ex_hechas', 'ex_debe_tomar', 'ex_tomadas', 'ex_pendiente', 'ex_saldo', 'tiene_3dias']
-# <--- hecho por claude code (16-nov-2026): días por defecto del detalle (cierre ANA), iguales para todos (pedido del usuario)
-_HOJA_DETALLE_DEF = [('Semana trimestral', '5.5'), ('Semana morazánica', '2.5'), ('Cierre diciembre', '7.5'),
-                     ('Enero año {sig}', '0.5'), ('Semana santa {sig}', '2.625')]
+                'ex_hechas', 'ex_debe_tomar', 'ex_tomadas', 'ex_pendiente', 'ex_saldo', 'tiene_3dias',
+                'cierre_corte', 'cierre_realizado', 'cierre_ss']   # <--- hecho por claude code (07-dic-2026): hoja «Cierre» (manuales; vacío = automático)
+# <--- hecho por claude code (07-dic-2026): Excel «COMPENSATORIO ACTUALIZADO 2026»: día = 8.8 h y detalle 5 · 2 · 7.14 · 0 · 2.57 = 16.71 días
+_HOJA_HORAS_DIA = 8.8
+_HOJA_DETALLE_DEF = [('Semana trimestral', '5'), ('Semana morazánica', '2'), ('Cierre diciembre', '7.14'),
+                     ('Enero año {sig}', '0'), ('Semana santa {sig}', '2.57')]
 
 
 def _hoja_derecho_dias(ingreso, corte):
@@ -3121,7 +3123,7 @@ def _tres_hoja(registros_data):
     return out
 
 
-def _hojas_compensatorio(anio, compensada=None, tres=None):
+def _hojas_compensatorio(anio, compensada=None, tres=None, total_det=None):
     """Lista de hojas (una por empleado, en el orden del Excel) con los valores guardados o los de arranque."""
     from .models import CompensatorioHoja
     nombres = {str(r.emp_code): r.nombre_empleado for r in CompensatorioCalculo.objects.all()}
@@ -3144,7 +3146,7 @@ def _hojas_compensatorio(anio, compensada=None, tres=None):
                 corte = date(anio, 2, 28)
         detalle = d.get('detalle')
         if not isinstance(detalle, list) or not detalle:
-            detalle = [{'concepto': c.format(sig=anio + 1), 'dias': dd, 'horas': f"{float(dd) * 8:g}"} for c, dd in _HOJA_DETALLE_DEF]
+            detalle = [{'concepto': c.format(sig=anio + 1), 'dias': dd, 'horas': f"{round(float(dd) * _HOJA_HORAS_DIA, 3):g}"} for c, dd in _HOJA_DETALLE_DEF]
         vals = {k: d.get(k, '') for k in _HOJA_CAMPOS}
         vals['fecha_ingreso'] = ing.isoformat() if ing else ''
         vals['fecha_corte'] = corte.isoformat() if corte else ''
@@ -3160,9 +3162,14 @@ def _hojas_compensatorio(anio, compensada=None, tres=None):
             if t3.get(_k) is not None:
                 vals[_k] = f"{float(t3[_k]):g}"
         sel = [i for i in (d.get('permiso_sel') or []) if isinstance(i, int)]
+        # <--- hecho por claude code (07-dic-2026): hoja «Cierre»: corte por defecto 31-dic del año; derecho con ese corte
+        c_corte = _hoja_fecha(d.get('cierre_corte')) or date(anio, 12, 31)
+        vals['cierre_corte'] = c_corte.isoformat()
         hojas.append({'emp_code': ec, 'nombre': nombres.get(ec, ec), 'v': vals, 'permiso_sel': sel,
-                      'ingreso': ing, 'corte': corte,
-                      'derecho': _hoja_derecho_dias(ing, corte), 'detalle': detalle})
+                      'ingreso': ing, 'corte': corte, 'cierre_corte': c_corte,
+                      'derecho': _hoja_derecho_dias(ing, corte), 'detalle': detalle,
+                      'cierre_derecho': _hoja_derecho_dias(ing, c_corte),
+                      'cierre_total': (total_det or {}).get(ec)})
     return hojas
 
 
@@ -3186,11 +3193,16 @@ def compensatorio_hoja_save(request):
     datos = {}
     for k in _HOJA_CAMPOS:
         v = str(datos_in.get(k, '') or '').strip()[:40]
-        if k.startswith('fecha_') and v:
+        if (k.startswith('fecha_') or k == 'cierre_corte') and v:
             f = _hoja_fecha(v)
             if not f:
                 return JsonResponse({'ok': False, 'error': 'Fecha inválida (año 2000 en adelante).'}, status=400)
             v = f.isoformat()
+        if k in ('cierre_realizado', 'cierre_ss') and v:   # <--- hecho por claude code (07-dic-2026): solo números (vacío = automático)
+            try:
+                v = f"{float(v.replace(',', '.')):g}"
+            except ValueError:
+                return JsonResponse({'ok': False, 'error': 'Escriba un número (o deje vacío para el valor automático).'}, status=400)
         datos[k] = v
     det = []
     for fila in (datos_in.get('detalle') or [])[:20]:
@@ -3216,7 +3228,7 @@ def compensatorio_hoja_save(request):
     except Exception as ex:
         return JsonResponse({'ok': False, 'error': f'No se pudo guardar: {ex}'}, status=500)
     return JsonResponse({'ok': True, 'derecho': _hoja_derecho_dias(_hoja_fecha(datos['fecha_ingreso']),
-                                                                   _hoja_fecha(datos['fecha_corte']))})
+                                                                   _hoja_fecha(datos['fecha_corte']))})   # el JS recalcula también el del cierre
 
 
 def _periodo_comp_anual(anio):
@@ -3754,7 +3766,7 @@ def compensatorio_calculo_list(request, modo_pruebas=False):
         # empleado (los que NO caen en una fecha de cierre ANA: 13/07, 05/10…) SIGUEN en el tiempo aplicado y ADEMÁS se
         # suman a las horas trabajadas. Sin permisos así, no cambia nada.
         _perm_comp_h = round(_perm_ingresado_map.get(str(_it['r'].emp_code), 0.0), 2)
-        _hecho = round(_hecho + _perm_comp_h, 3)
+        _hecho = round(_hecho - _perm_comp_h, 3)   # <--- hecho por claude code (04-dic-2026): pedido del usuario — los permisos compensatorio se RESTAN (antes se sumaban)
         _pend = round(max(0.0, _tot - _hecho), 2)
         _termino = _fecha_termino_real(_it, _tot, _receso_h, _trab_manual, real_comp_dia, te_detail_map,
                                        _perm_ingresado_dia) if (_tot > 0 and _pend == 0) else None
@@ -3772,7 +3784,7 @@ def compensatorio_calculo_list(request, modo_pruebas=False):
         _p_tomado_h = round(max(0.0, _tom_base - _perm_tom_h - _receso_h), 2)   # sin los 3 días ni el receso (el receso resta de las trabajadas)
         _it.update({
             'p_trab_manual': _trab_manual,                    # horas trabajadas registradas a mano (Santos)
-            'p_perm_comp_h': _perm_comp_h,                    # permisos «Compensatorio» sumados a las horas trabajadas
+            'p_perm_comp_h': _perm_comp_h,                    # permisos «Compensatorio» RESTADOS de las horas trabajadas (07-dic-2026)
             'p_receso_h': 0.0 if _trab_manual else _receso_h,  # tiempo de receso restado de las horas trabajadas
             'p_trabajadas_total_h': _hecho,                   # compensado + T. extra − receso
             'p_permisos_dias': _perm_d,                       # tab 4 (aparte): días de permiso extra
@@ -3822,6 +3834,10 @@ def compensatorio_calculo_list(request, modo_pruebas=False):
         'p_dias_matricula': _mat_p, 'min_dia': _MIN_COMP_DIA, 'min_matricula': _MIN_MATRICULA_DIA,
         'p_max_h': round((_dh_p * _MIN_COMP_DIA + _mat_p * _MIN_MATRICULA_DIA) / 60, 1),
         'puede_tomado': _puede_tomado_manual(request.user), 'hoy': hoy,
+        # <--- hecho por claude code (02-dic-2026): BETA · hoja «Cálculo compensatorio <año>» (solo lee; guarda en su propia tabla)
+        'hoja_anio': anio_sel,
+        'hojas': _hojas_compensatorio(anio_sel, {str(_it['r'].emp_code): (_it.get('p_trabajadas_total_h') if _it.get('p_trab_manual') else _it.get('p_hecho_h')) for _it in registros_data if _it.get('r') is not None},
+                                      _tres_hoja(registros_data)),
     }
     if request.GET.get('xlsx') == 'detalle':   # <--- hecho por claude code (20-nov-2026): Excel del tab 4 (solo lectura)
         return _xlsx_detalle_trabajadas(registros_data, anio_sel)
@@ -3831,7 +3847,9 @@ def compensatorio_calculo_list(request, modo_pruebas=False):
             # <--- hecho por claude code (19-nov-2026): la hoja «Cálculo compensatorio <año>» vive en Pruebas
             'hoja_anio': anio_sel,
             'hojas': _hojas_compensatorio(anio_sel, {str(_it['r'].emp_code): (_it.get('p_trabajadas_total_h') if _it.get('p_trab_manual') else _it.get('p_hecho_h')) for _it in registros_data if _it.get('r') is not None},
-                                          _tres_hoja(registros_data)),
+                                          _tres_hoja(registros_data),
+                                          # <--- hecho por claude code (07-dic-2026): «Tiempo realizado» del Cierre = «= Total trabajado» del Detalle horas trabajadas
+                                          {str(_it['r'].emp_code): _it['p_det']['total_h'] for _it in registros_data if _it.get('r') is not None and _it.get('p_det')}),
             'can_edit': can_edit, 'can_edit_extra': can_edit_extra, 'can_delete_extra': can_delete_extra,
         })
 
@@ -6352,6 +6370,12 @@ def permiso_reporte_save(request):
                 if total_h > 0:
                     horas = round(total_h, 2)
                     dias = ndias
+        # <--- hecho por claude code (26-nov-2026): DOCENTES → las vacaciones cuentan sábado y domingo (días calendario).
+        # Solo con rango de fechas y sin horas escritas; los maestros por hora siguen con su horario.
+        if (tipo == 'vacaciones_dias' and fecha_fin > fecha and not horas_str
+                and not _es_maestro_hora(emp_code)
+                and VacacionConfig.objects.filter(emp_code=emp_code, es_docente=True).exists()):
+            dias = float((fecha_fin - fecha).days + 1)
         if dias < 0:
             return JsonResponse({'ok': False, 'error': 'Días debe ser >= 0'})
     except Exception:
@@ -6802,6 +6826,7 @@ def vacacion_balance(request):
     return JsonResponse({
         'ok':               True,
         'tiene_config':     tiene_config,
+        'es_docente':       bool(es_docente_bal),   # <--- hecho por claude code (26-nov-2026): el JS cuenta sábado y domingo
         'dias_corresponden': dias_corresponden,
         'dias_usados':      dias_usados,
         'dias_disponibles': dias_disponibles,

@@ -25,10 +25,10 @@
         <button type="button" class="btn btn-outline-primary mant-area-btn" data-area="staff"><i class="ti ti-shield me-1"></i>Staff</button>
       </div>
       <div class="text-muted small mt-1" id="mant-area-hint">
-        <span id="mant-hint-all">Bloquea <strong>todos los usuarios</strong> incluyendo staff. Solo el superadmin queda exento.</span>
+        <span id="mant-hint-all">Bloquea <strong>todos los usuarios</strong> incluyendo staff. Solo quedan exentos el superadmin, el super staff (glorenzo, ylagos y yzavala) mcarias (staff con excepción) y la cuenta de auditoría.</span>
         <span id="mant-hint-bilingue" style="display:none">Solo bloquea usuarios con el grupo <strong>maestros_bilingue</strong>. Staff y Colegio acceden normalmente.</span>
         <span id="mant-hint-colegio" style="display:none">Solo bloquea usuarios con el grupo <strong>maestros_colegio</strong>. Staff y Bilingüe acceden normalmente.</span>
-        <span id="mant-hint-staff" style="display:none">Solo bloquea usuarios <strong>staff</strong>. Excepción permanente: <code>yzavala@ana-hn.org</code> y <code>glorenzo@ana-hn.org</code>.</span>
+        <span id="mant-hint-staff" style="display:none">Solo bloquea usuarios <strong>staff</strong>. Nunca se bloquea al super staff (glorenzo, ylagos y yzavala) ni a mcarias (staff con excepción) ni a la cuenta de auditoría.</span>
       </div>
     </div>
 
@@ -50,7 +50,7 @@
           <table class="table table-sm table-hover mb-0" id="mant-tabla">
             <thead class="table-light sticky-top"><tr><th style="width:36px;"><input type="checkbox" id="mant-chk-header"></th><th>Nombre</th><th>Correo</th><th>Rol</th></tr></thead>
             <tbody>
-              {% for u in todos_usuarios %}{% if not u.is_superuser %}
+              {% for u in mant_usuarios %}{% if not u.is_superuser %}
               <tr class="mant-fila" data-nombre="{{ u.get_full_name|lower }}" data-email="{{ u.email|lower }}"
                   data-staff="{% if u.is_staff %}1{% else %}0{% endif %}" data-groups="{% for g in u.groups.all %}{{ g.name }} {% endfor %}">
                 <td><input type="checkbox" class="mant-chk" value="{{ u.email }}"></td>
@@ -79,8 +79,8 @@
     </div>
   </div>
   <div class="card-footer d-flex justify-content-end gap-2">
-    <button type="button" class="btn btn-danger" id="mant-deactivate-btn" style="display:none" onclick="mantToggle()"><i class="ti ti-lock-open me-1"></i>Desactivar mantenimiento</button>
-    <button type="button" class="btn btn-warning" id="mant-activate-btn" onclick="mantToggle()"><i class="ti ti-lock me-1"></i>Activar mantenimiento</button>
+    <button type="button" class="btn btn-danger" id="mant-deactivate-btn" style="display:none"><i class="ti ti-lock-open me-1"></i>Desactivar mantenimiento</button>
+    <button type="button" class="btn btn-warning" id="mant-activate-btn" disabled><i class="ti ti-lock me-1"></i>Activar mantenimiento</button>
   </div>
 </div>
 
@@ -125,10 +125,9 @@
 <div id="mantenimiento_modo-config" hidden
      data-modulos-guardar="{% url 'modulos_guardar' %}"
      data-csrf="{{ csrf_token }}"></div>
-<script src="{% static 'accounts/js/mantenimiento_modo.js' %}?v=2"></script>
+<script src="{% static 'accounts/js/mantenimiento_modo.js' %}?v=3"></script>
 
-{# badge oculto requerido por menu.js #}
-<span id="mant-badge" style="display:none"><span id="mant-badge-txt"></span></span>
+{# <--- hecho por claude code (01-dic-2026): se quitó el contador suelto del pie; el tiempo va en la barra de estado de arriba #}
 <div id="page-config" hidden
      data-csrf="{{ csrf_token }}"
      data-url-estado-mantenimiento="{% url 'estado_mantenimiento' %}"
@@ -136,5 +135,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'accounts/js/menu.js' %}?v=3"></script>
+<script src="{% static 'accounts/js/menu.js' %}?v=22"></script>
 {% endblock %}

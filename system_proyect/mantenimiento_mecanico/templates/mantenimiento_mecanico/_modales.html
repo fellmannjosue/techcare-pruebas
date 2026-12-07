@@ -58,7 +58,17 @@
             <div class="input-group"><input type="number" min="0" name="kilometraje" class="form-control" {% if insumo.requiere_kilometraje %}required{% endif %}><span class="input-group-text">km</span></div>
           </div>
           <div class="col-md-6"><label class="form-label">Persona que recibe</label><input type="text" name="persona" class="form-control" maxlength="120"></div>
-          <div class="col-md-6"><label class="form-label">Responsable (firma)</label><input type="text" name="firma_responsable" class="form-control" maxlength="120" value="{{ responsable_default }}"></div>
+          <div class="col-md-6"><label class="form-label">Responsable (firma)</label>{# <--- hecho por claude code (02-dic-2026): lista agregable, por defecto Javier Castrillo #}
+            <div class="input-group">
+              <select name="firma_responsable" class="form-select" id="mm-resp" data-fijo="{{ responsable_fijo }}" required>{% for n in responsables %}<option value="{{ n }}"{% if n == responsable_fijo %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+              <button type="button" class="btn btn-outline-primary" id="mm-resp-nueva-btn" title="Agregar responsable"><i class="ti ti-plus"></i></button>
+            </div>
+            <div class="input-group input-group-sm mt-2 d-none" id="mm-resp-nueva">
+              <input type="text" class="form-control" placeholder="Nombre completo del responsable" id="mm-resp-nombre" maxlength="120">
+              <button type="button" class="btn btn-primary" id="mm-resp-guardar">Agregar</button>
+            </div>
+            <div class="form-hint text-danger d-none" id="mm-resp-error"></div>
+          </div>
           <div class="col-12"><label class="form-label">Observaciones</label><textarea name="observaciones" class="form-control" rows="2"></textarea></div>
           <div class="col-12 text-muted small"><i class="ti ti-signature me-1"></i>Auditora: <strong>{{ firma_auditora }}</strong> (firma fija en la ficha).</div>
         </div>

@@ -49,6 +49,9 @@ urlpatterns = [
 
     # Ubicaciones
     path('ubicaciones/', views.ubicaciones, name='ubicaciones'),
+    path('ubicaciones/registrar/', views.ubicacion_registro, name='ubicacion_registro'),
+    path('ubicaciones/gabinete/<int:pk>/rack.json', views.gabinete_rack_json, name='gabinete_rack_json'),   # <--- hecho por claude code (26-nov-2026)
+    path('ubicaciones/gabinete/escanear/', views.gabinete_escanear, name='gabinete_escanear'),   # <--- hecho por claude code (26-nov-2026): escáner IA   # <--- hecho por claude code (26-nov-2026): formulario único
     path('ubicaciones/campus/nuevo/', views.campus_form, name='campus_nuevo'),
     path('ubicaciones/campus/<int:pk>/editar/', views.campus_form, name='campus_editar'),
     path('ubicaciones/edificio/nuevo/', views.edificio_form, name='edificio_nuevo'),
@@ -108,6 +111,7 @@ urlpatterns = [
     # ── Rack / Gabinete (elevación) ──
     path('racks/', views.racks_list, name='racks_list'),
     path('gabinete/<int:gabinete_pk>/rack/', views.rack_view, name='rack_view'),
+    path('gabinete/<int:gabinete_pk>/rack/pdf/', views.rack_pdf, name='rack_pdf'),   # <--- hecho por claude code (27-nov-2026)
     path('gabinete/<int:gabinete_pk>/rack/item/add/', views.rack_item_add, name='rack_item_add'),
     path('rack/item/<int:pk>/edit/', views.rack_item_edit, name='rack_item_edit'),
     path('rack/item/<int:pk>/move/', views.rack_item_move, name='rack_item_move'),

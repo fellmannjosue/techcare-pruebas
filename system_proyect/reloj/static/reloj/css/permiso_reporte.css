@@ -36,3 +36,7 @@
 
 .col-nombre { min-width: 180px; }
 .col-mins   { min-width: 90px; text-align: center; }
+
+/* <--- hecho por claude code (26-nov-2026): buscador con lista desplegable de empleados */
+.dataTables_filter input.tc-buscar-lista { min-width: 260px; }
+@media (max-width: 575.98px) { .dataTables_filter input.tc-buscar-lista { min-width: 0; width: 100%; } }

@@ -150,6 +150,7 @@ urlpatterns = [
     path('permisos/reporte/set-campo/', views.permiso_reporte_set_campo, name='reloj_permiso_reporte_set_campo'),
     # Receso: ajuste manual de marcas de almuerzo
     path('compensatorio-calculo/receso-ajuste/', views.receso_ajuste_set, name='reloj_receso_ajuste_set'),
+    path('compensatorio-calculo/hoja/', views.compensatorio_hoja_save, name='reloj_compensatorio_hoja_save'),  # <--- hecho por claude code (02-dic-2026): hoja por empleado (BETA)
     # Maestros por hora: horas por día de la semana
     path('permisos/reporte/maestro-dia/',     views.maestro_dia_get, name='reloj_maestro_dia_get'),
     path('permisos/reporte/maestro-dia/set/', views.maestro_dia_set, name='reloj_maestro_dia_set'),

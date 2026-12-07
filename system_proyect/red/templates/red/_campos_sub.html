@@ -1,0 +1,15 @@
+{# <--- hecho por claude code (26-nov-2026): campos de un paso del formulario único de ubicaciones #}
+<div class="row g-3">
+{% for field in form %}{% if field.name != omitir %}
+  <div class="{% if field.name == 'descripcion' or field.name == 'observaciones' or field.name == 'direccion' %}col-12{% else %}col-md-6{% endif %}">
+    {% if field.field.widget.input_type == 'checkbox' %}
+      <label class="form-check form-switch">{{ field }}<span class="form-check-label">{{ field.label }}</span></label>
+    {% else %}
+      <label class="form-label{% if field.field.required %} required{% endif %}">{{ field.label }}</label>
+      {{ field }}
+    {% endif %}
+    {% for e in field.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+    {% if field.help_text %}<div class="form-hint">{{ field.help_text }}</div>{% endif %}
+  </div>
+{% endif %}{% endfor %}
+</div>

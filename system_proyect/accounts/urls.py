@@ -60,6 +60,7 @@ urlpatterns = [
     path('settings/sin-conexion/',                     views.settings_offline,          name='settings_offline'),   # <--- hecho por claude code (13-nov-2026): modo sin conexión (beta)
     path('settings/limpieza/',                         views.settings_limpieza,         name='settings_limpieza'),   # <--- hecho por claude code (13-nov-2026): respaldo JSON general + limpieza de módulos
     path('settings/limpieza/descargar/',               views.settings_limpieza_descargar, name='settings_limpieza_descargar'),
+    path('settings/limpieza/analizar/',                views.settings_limpieza_analizar, name='settings_limpieza_analizar'),   # <--- hecho por claude code (07-dic-2026): restaurar
     path('settings/logs/api/',                         views.settings_logs_api,         name='settings_logs_api'),
     path('settings/auditoria/',                        views.settings_auditoria,        name='settings_auditoria'),
     path('settings/correos/',                          views.settings_correos,          name='settings_correos'),

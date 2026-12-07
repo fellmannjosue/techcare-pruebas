@@ -40,6 +40,12 @@
               {% endfor %}
             {% endif %}
 
+            {% if registro_desactivado %}{# <--- hecho por claude code (07-dic-2026): con «Crear usuarios nuevos» apagado no se muestra el formulario #}
+            <div class="text-center text-muted py-3"><i class="ti ti-user-off" style="font-size:2.5rem"></i><p class="mt-2 mb-0">La creación de usuarios está desactivada. Si necesitas una cuenta, pídela a Soporte Técnico.</p></div>
+            {% else %}
+            {% if publico %}{# <--- hecho por claude code (04-dic-2026): aviso del registro abierto #}
+            <div class="alert alert-info py-2 mb-3 small"><i class="ti ti-shield-check me-1"></i>Usa tu correo institucional. Solo se aceptan los correos autorizados por Soporte Técnico. Las cuentas de coordinación o administración las crea un administrador.</div>
+            {% endif %}
             <form method="post" id="registerForm" novalidate autocomplete="off">
               {% csrf_token %}
 
@@ -78,9 +84,11 @@
                            class="form-control" id="id_email"
                            value="{{ form.email.value|default_if_none:'' }}"
                            placeholder="correo@ejemplo.com">
+                    {% if not publico %}{# <--- hecho por claude code (04-dic-2026): sin sesión no se muestra la lista blanca #}
                     <button type="button" class="btn btn-outline-secondary" id="btnBuscarCorreo">
                       <i class="ti ti-search me-1"></i> ¿Cuál es mi correo?
                     </button>
+                    {% endif %}
                   </div>
                   {% if form.email.errors %}
                     <div class="invalid-feedback d-block">{{ form.email.errors|striptags }}</div>
@@ -93,7 +101,7 @@
                     <option value="">---------</option>
                     <option value="bilingue"       {% if form.area.value == 'bilingue'       %}selected{% endif %}>Bilingüe</option>
                     <option value="colegio"        {% if form.area.value == 'colegio'        %}selected{% endif %}>Colegio/CFP</option>
-                    <option value="administracion" {% if form.area.value == 'administracion' %}selected{% endif %}>Administración</option>
+                    {% if not publico %}<option value="administracion" {% if form.area.value == 'administracion' %}selected{% endif %}>Administración</option>{% endif %}
                   </select>
                   {% if form.area.errors %}
                     <div class="invalid-feedback d-block">{{ form.area.errors|striptags }}</div>
@@ -105,7 +113,7 @@
                   <select name="cargo" class="form-select" id="id_cargo">
                     <option value="">---------</option>
                     <option value="docente"         {% if form.cargo.value == 'docente'         %}selected{% endif %}>Docente</option>
-                    <option value="administrativo"  {% if form.cargo.value == 'administrativo'  %}selected{% endif %}>Administrativo</option>
+                    {% if publico %}<option value="instructor_cfp" {% if form.cargo.value == 'instructor_cfp' %}selected{% endif %}>Instructor CFP (solo Colegio/CFP)</option>{% else %}<option value="administrativo"  {% if form.cargo.value == 'administrativo'  %}selected{% endif %}>Administrativo</option>{% endif %}
                   </select>
                   {% if form.cargo.errors %}
                     <div class="invalid-feedback d-block">{{ form.cargo.errors|striptags }}</div>
@@ -143,6 +151,7 @@
                 </div>
               </div>
             </form>
+            {% endif %}
 
             <div class="text-center mt-4 pt-3 border-top">
               <a href="{% url 'login' %}" class="text-muted small">
@@ -179,7 +188,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta19/dist/js/tabler.min.js" defer></script>
-  <script src="{% static 'accounts/js/registro.js' %}?v=21" defer></script>
+  <script src="{% static 'accounts/js/registro.js' %}?v=22" defer></script>
 {% if True %}
 <script src="{% static 'portal_super/js/portal_theme.js' %}?v=1"></script>
 {% endif %}

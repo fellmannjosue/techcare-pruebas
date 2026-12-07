@@ -1,0 +1,183 @@
+/* <--- hecho por claude code (26-nov-2026): vista del rack en el formulario de Infraestructura (usa rack.css) */
+.ub-rack-vista .rack-body {
+  max-width: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.06) 0 1px, transparent 1px 20px),
+    linear-gradient(90deg, #d0d4da 0 8px, #f4f5f7 8px calc(100% - 8px), #d0d4da calc(100% - 8px) 100%);
+  background-origin: content-box;
+}
+html.dark .ub-rack-vista .rack-body {
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 20px),
+    linear-gradient(90deg, #23262d 0 8px, #1a1d23 8px calc(100% - 8px), #23262d calc(100% - 8px) 100%);
+  background-origin: content-box;
+}
+.ub-rack-vista .ri { font-size: .68rem; padding: 0 6px; touch-action: none; user-select: none; }
+.ub-rack-vista .ri .ti { font-size: 13px; }
+.ub-rack-vista .ri.ub-sel { outline: 2px solid var(--tblr-primary, #2563eb); outline-offset: 1px; z-index: 3; }
+.ub-rack-vista .ri.ub-fuera { border-color: #d63939; background: linear-gradient(#fff1f1, #ffe0e0); }
+.ub-rack-vista .ri .ub-tag {
+  font-size: .55rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+  padding: 1px 4px; border-radius: 3px; background: rgba(37, 99, 235, .14); color: #1d4ed8; flex: 0 0 auto;
+}
+html.dark .ub-rack-vista .ri .ub-tag { background: rgba(96, 165, 250, .2); color: #93c5fd; }
+.ub-rack-editor { position: sticky; top: 1rem; }
+.ub-fila-flash { animation: ub-flash 1.6s ease-out; }
+@keyframes ub-flash { 0% { background: rgba(37, 99, 235, .25); } 100% { background: transparent; } }
+
+/* <--- hecho por claude code (26-nov-2026): animación de escaneo con IA (siempre oscura, a propósito: es una pantalla de escáner) */
+.ub-scan { margin-top: .75rem; }
+.ub-scan-marco {
+  position: relative; width: min(100%, 340px); aspect-ratio: 3 / 4; margin: 0 auto; overflow: hidden;
+  background: #05060f; border: 1px solid rgba(139, 92, 246, .55); border-radius: 12px;
+  box-shadow: 0 0 28px rgba(124, 58, 237, .35), inset 0 0 40px rgba(76, 29, 149, .45);
+  perspective: 900px;
+}
+/* <--- hecho por claude code (26-nov-2026): la foto es una «losa» 3D con grosor (3 capas en Z) sobre un piso en perspectiva */
+.ub-scan-losa {
+  position: absolute; inset: 9% 12% 13%; transform-style: preserve-3d;
+  animation: ub-losa 6.8s linear infinite;
+}
+.ub-scan-losa img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  filter: grayscale(.35) brightness(.85) contrast(1.1); transition: opacity .5s ease; backface-visibility: visible;
+}
+.ub-scan-losa img.ub-cambio { opacity: 0; }
+.ub-scan-capa { opacity: .35; filter: grayscale(1) brightness(.6) sepia(1) hue-rotate(220deg) saturate(4) !important; }
+.ub-scan-capa1 { transform: translateZ(-9px); }
+.ub-scan-capa2 { transform: translateZ(-18px); opacity: .18; }
+.ub-scan-piso {
+  position: absolute; left: -30%; right: -30%; bottom: -8%; height: 45%;
+  transform: rotateX(72deg); transform-origin: bottom;
+  background:
+    repeating-linear-gradient(0deg, rgba(139, 92, 246, .55) 0 1px, transparent 1px 18px),
+    repeating-linear-gradient(90deg, rgba(139, 92, 246, .55) 0 1px, transparent 1px 18px);
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent);
+  animation: ub-piso 1.6s linear infinite;
+}
+@keyframes ub-losa {
+  0% { transform: rotateX(10deg) rotateY(0deg) translateZ(0); }
+  50% { transform: rotateX(-4deg) rotateY(180deg) translateZ(30px); }
+  100% { transform: rotateX(10deg) rotateY(360deg) translateZ(0); }
+}
+@keyframes ub-piso { to { background-position: 0 18px, 0 0; } }
+.ub-scan-tinte { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(124, 58, 237, .18), rgba(5, 6, 15, .75) 85%); mix-blend-mode: screen; }
+.ub-scan-rejilla {
+  position: absolute; inset: 0; opacity: .22;
+  background:
+    repeating-linear-gradient(0deg, rgba(167, 139, 250, .6) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, rgba(167, 139, 250, .6) 0 1px, transparent 1px 22px);
+}
+.ub-scan-anillo { position: absolute; left: 6%; right: 6%; height: 20%; top: -4%; perspective: 500px; animation: ub-subir 3.4s ease-in-out infinite alternate; }
+.ub-scan-aro {
+  position: absolute; inset: 0; border-radius: 50%; border: 2px dashed rgba(196, 181, 253, .95);
+  box-shadow: 0 0 14px #8b5cf6, inset 0 0 14px #8b5cf6;
+  transform: rotateX(74deg) rotateZ(0deg); animation: ub-girar 2.6s linear infinite;
+}
+.ub-scan-aro2 { inset: 12%; border: 1px solid rgba(96, 165, 250, .9); box-shadow: 0 0 10px #3b82f6; animation-duration: 3.8s; animation-direction: reverse; }
+.ub-scan-haz {
+  position: absolute; left: -10%; right: -10%; top: 50%; height: 2px; transform: translateY(-50%);
+  background: linear-gradient(90deg, transparent, rgba(196, 181, 253, .95) 20%, #fff 50%, rgba(196, 181, 253, .95) 80%, transparent);
+  box-shadow: 0 0 18px 4px rgba(139, 92, 246, .75);
+}
+.ub-scan-haz::after {
+  content: ''; position: absolute; left: 10%; right: 10%; top: 0; height: 70px; transform: translateY(-50%);
+  background: radial-gradient(ellipse at center, rgba(139, 92, 246, .28), transparent 70%);
+}
+.ub-scan-esq { position: absolute; width: 22px; height: 22px; border: 2px solid #a78bfa; filter: drop-shadow(0 0 4px #8b5cf6); }
+.ub-scan-esq.ub-tl { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+.ub-scan-esq.ub-tr { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
+.ub-scan-esq.ub-bl { bottom: 10px; left: 10px; border-right: 0; border-top: 0; }
+.ub-scan-esq.ub-br { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+.ub-scan-hud {
+  position: absolute; left: 0; right: 0; text-align: center; color: #c4b5fd;
+  font: 600 .66rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .14em;
+  text-shadow: 0 0 6px rgba(139, 92, 246, .9); padding: 0 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ub-scan-hud-arriba { top: 16px; }
+.ub-scan-hud-abajo { bottom: 16px; }
+.ub-scan-punto { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #f472b6; margin-right: 6px; box-shadow: 0 0 6px #f472b6; animation: ub-parpadeo 1s steps(2) infinite; }
+@keyframes ub-subir { from { top: -4%; } to { top: 84%; } }
+@keyframes ub-girar { to { transform: rotateX(74deg) rotateZ(360deg); } }
+@keyframes ub-parpadeo { 50% { opacity: .2; } }
+
+/* <--- hecho por claude code (26-nov-2026): rack 3D armado con el resultado (siempre oscuro, como el escáner) */
+.ub-r3 {
+  margin: .75rem auto 0; max-width: 460px; background: #05060f; color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, .55); border-radius: 12px; box-shadow: 0 0 28px rgba(124, 58, 237, .3);
+  padding: .6rem .75rem .75rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.ub-r3-cab { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.ub-r3-titulo { font-size: .72rem; letter-spacing: .12em; }
+.ub-r3-botones { display: flex; gap: .3rem; }
+.ub-r3-botones button {
+  background: rgba(139, 92, 246, .15); color: #ddd6fe; border: 1px solid rgba(139, 92, 246, .55);
+  border-radius: 6px; font-size: .72rem; padding: .15rem .5rem; font-family: inherit;
+}
+.ub-r3-botones button:hover, .ub-r3-botones button.on { background: rgba(139, 92, 246, .45); color: #fff; }
+.ub-r3-escena {
+  position: relative; height: 430px; perspective: 1100px; cursor: grab; touch-action: pan-y; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 90%, rgba(124, 58, 237, .28), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(167, 139, 250, .07) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(90deg, rgba(167, 139, 250, .07) 0 1px, transparent 1px 22px);
+}
+.ub-r3-escena.agarrando { cursor: grabbing; }
+.ub-r3-rack { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+.ub-r3-cara { position: absolute; left: 0; top: 0; backface-visibility: visible; }
+.ub-r3-panel { background: rgba(30, 27, 75, .28); border: 1px solid rgba(139, 92, 246, .45); }
+.ub-r3-hueco { border: 1px solid rgba(139, 92, 246, .7); box-shadow: inset 0 0 18px rgba(124, 58, 237, .35); }
+.ub-r3-riel { position: absolute; top: 0; bottom: 0; width: 9px; background: repeating-linear-gradient(0deg, #4c1d95 0 2px, #1e1b4b 2px var(--u3)); }
+.ub-r3-riel.izq { left: 0; } .ub-r3-riel.der { right: 0; }
+.ub-r3-item { position: absolute; transform-style: preserve-3d; }
+.ub-r3-placa {
+  position: absolute; inset: 0; border-radius: 2px; border: 1px solid rgba(255, 255, 255, .25);
+  font-size: 8px; line-height: 1; color: #fff; padding: 1px 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  display: flex; align-items: center; backface-visibility: hidden;
+  animation: ub-r3-entra .55s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.ub-r3-tapa { position: absolute; left: 0; right: 0; top: 0; transform-origin: top; opacity: .55; animation: ub-r3-aparece .55s both; }
+@keyframes ub-r3-entra { from { opacity: 0; transform: translateZ(90px) scale(1.06); filter: brightness(2.2); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes ub-r3-aparece { from { opacity: 0; } }
+.ub-r3-t-servidor { background: linear-gradient(#475569, #1e293b); }
+.ub-r3-t-nvr { background: linear-gradient(#7c3aed, #4c1d95); }
+.ub-r3-t-switch { background: linear-gradient(#16a34a, #14532d); }
+.ub-r3-t-router, .ub-r3-t-mikrotik { background: linear-gradient(#dc2626, #7f1d1d); }
+.ub-r3-t-ups { background: linear-gradient(#d97706, #78350f); }
+.ub-r3-t-patch { background: linear-gradient(#64748b, #334155); }
+.ub-r3-t-organizador { background: linear-gradient(#27272a, #09090b); }
+.ub-r3-t-bandeja { background: linear-gradient(#3f3f46, #18181b); }
+.ub-r3-t-kvm { background: linear-gradient(#0891b2, #164e63); }
+.ub-r3-t-mediaconv, .ub-r3-t-fibra_conv { background: linear-gradient(#ca8a04, #713f12); }
+.ub-r3-t-pdu { background: linear-gradient(#be185d, #500724); }
+.ub-r3-t-firewall { background: linear-gradient(#e11d48, #881337); }
+.ub-r3-t-blank { background: rgba(255, 255, 255, .06); }
+.ub-r3-t-otro { background: linear-gradient(#2563eb, #1e3a8a); }
+.ub-r3-pie { font-size: .72rem; color: #a78bfa; margin-top: .4rem; text-align: center; }
+@media (max-width: 575.98px) { .ub-r3-escena { height: 380px; } }
+
+/* <--- hecho por claude code (26-nov-2026): equipos encima de una bandeja */
+.ub-rack-vista .ri.ub-sobre { z-index: 2; font-size: .62rem; padding: 0 4px; gap: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); border-left-width: 3px; }
+.ub-rack-vista .ri.ub-sobre .ti { font-size: 11px; }
+.ub-rack-vista .ri.ub-sobre .ri-u, .ub-rack-vista .ri.ub-sobre .ub-tag { display: none; }
+.ub-rack-vista .ri-bandeja.ub-con-carga .ri-name, .ub-rack-vista .ri-bandeja.ub-con-carga .ri-u { visibility: hidden; }
+
+/* <--- hecho por claude code (26-nov-2026): la vista del rack con forma de gabinete (angosta y con marco oscuro), no una franja ancha */
+.ub-rack-vista .rack-wrap { justify-content: center; gap: 16px; padding-block: 12px; }
+.ub-rack-vista .rack-body {
+  flex: 0 0 auto; width: min(100%, 270px);
+  box-shadow: 0 0 0 8px #262a31, 0 0 0 9px #11141a, 0 14px 22px 8px rgba(15, 23, 42, .28);
+  border-radius: 3px;
+}
+html.dark .ub-rack-vista .rack-body { box-shadow: 0 0 0 8px #0d0f13, 0 0 0 9px #3a4150, 0 14px 22px 8px rgba(0, 0, 0, .5); }
+.ub-rack-vista .rack-ruler { flex: 0 0 auto; }
+
+/* <--- hecho por claude code (26-nov-2026): rack de solo lectura del gabinete existente (paso 4) */
+.ub-rack-ro .ri { cursor: default; touch-action: auto; }
+.ub-tabla-reg { background: rgba(47, 179, 68, .05); }
+.ub-tabla-reg thead th { font-size: .62rem; }
+/* <--- hecho por claude code (27-nov-2026): el rack de solo lectura del paso 6 un poco más grande (más ancho y 26 px por U) */
+.ub-rack-ro .rack-body { width: min(100%, 460px); }
+.ub-rack-ro .ri { font-size: .86rem; }
+.ub-rack-ro .ri .ti { font-size: 17px; }
+.ub-rack-ro .rack-ruler .ru { font-size: .8rem; }

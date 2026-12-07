@@ -29,7 +29,16 @@ def version_context(request):
     from core.middleware import SesionInactividadMiddleware
     return {'app_version': v, 'novedades': ent, 'mostrar_novedades': mostrar,
             'version_menor': es_menor,
-            'sesion_inactividad_min': SesionInactividadMiddleware.minutos()}   # <--- hecho por claude code (28-sep-2026): lo lee idle_logout
+            'sesion_inactividad_min': SesionInactividadMiddleware.minutos(),   # <--- hecho por claude code (28-sep-2026): lo lee idle_logout
+            'registro_abierto': _registro_abierto()}   # <--- hecho por claude code (07-dic-2026): enlace «Crear usuario» del login
+
+
+def _registro_abierto():
+    try:
+        from constance import config
+        return bool(config.REGISTRO_USUARIOS_ACTIVO)
+    except Exception:
+        return False
 
 
 def _puede_reforzamiento(user):
@@ -203,8 +212,6 @@ def nav_context(request):
         'nav_ruteo_bl':         _puede_ver_ruteo_bl(request),
         # <--- hecho por claude code: Gestión de Desarrollo para admin/dev + staff solicitante
         'nav_desarrollo':       is_admin or grp('desarrollo_admin', 'desarrollo_dev', 'desarrollo_solicitante'),
-        # <--- hecho por claude code: Contabilidad gated por permiso (no por is_staff)
-        'nav_contabilidad':     is_admin or request.user.has_perm('contabilidad.ver_contabilidad'),
         # <--- hecho por claude code: Red (ANA Network Manager) por permiso; grupos `red` (lectura) y `red_admin`
         'nav_red':              is_admin or request.user.has_perm('red.ver_red'),
         'nav_red_admin':        is_admin or request.user.has_perm('red.administrar_red'),

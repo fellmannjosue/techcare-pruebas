@@ -1,4 +1,5 @@
 {% extends 'base_app.html' %}
+{% load static %}
 {# <--- hecho por claude code: formulario de switch #}
 {% block title %}{% if sw %}Editar switch{% else %}Nuevo switch{% endif %}{% endblock %}
 {% block page_pretitle %}ANA Network Manager · Switch{% endblock %}
@@ -24,4 +25,9 @@
     <a href="{% url 'red:switch_list' %}" class="btn btn-ghost-secondary">Cancelar</a>
   </div>
 </form>
+{% endblock %}
+
+{% block extra_js %}{# <--- hecho por claude code (26-nov-2026): autocorrector IA en Observaciones/Descripción #}
+{% if asistente_activo %}<div id="tc-ia-corrector" hidden data-url="{% url 'asistente:redactar' %}"></div>{% endif %}
+<script src="{% static 'red/js/ia_corrector.js' %}?v=1"></script>
 {% endblock %}

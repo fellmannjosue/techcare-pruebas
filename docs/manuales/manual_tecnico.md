@@ -183,6 +183,6 @@ ps -eo pid,lstart,cmd | grep "apache2 -k start" | grep -v grep | head -1   # con
 
 - **Cambios de Python o plantillas:** reiniciar Apache. **Cambios de JS/CSS:** `collectstatic` con sudo + subir `?v=N` + reiniciar.
 - **Pruebas automáticas aisladas:** `DJANGO_SECRET_KEY=solo-pruebas ../venv/bin/python manage.py test --settings=system_proyect.settings_test`.
-- **Apps .exe y APK:** se compilan con GitHub Actions; el .exe se actualiza solo desde el feed del puerto 453. Un cambio en la web **no** obliga a recompilarlas.
+- **Apps .exe y APK:** se compilan con GitHub Actions; el .exe se actualiza solo desde `https://servicios.ana-hn.org:437/app-escritorio/` (desde la 8.2.0; la 7.80.1 usa el puerto 453). Un cambio en la web **no** obliga a recompilarlas.
 - **Respaldo y restauración:** ver [respaldo y restauración](../seguridad/05_respaldo_restauracion.md).
 - **No rotar el `SECRET_KEY`:** las contraseñas de Red y los tokens de Moodle cifrados dependen de él.

@@ -2,220 +2,225 @@
 /* <--- hecho por claude code: se retiró el modo oscuro; el sistema queda siempre claro. */
 if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(function(){});});}
 
-/* <--- hecho por claude code: lógica del modal de mantenimiento recuperada (se perdió al extraer el JS) */
-(function(){
-  const _cfg = document.getElementById('page-config');
-  if (!_cfg) return;
+/* <--- hecho por claude code (01-dic-2026): Modo Mantenimiento rehecho. La pantalla SIEMPRE parte del estado real del
+   servidor (al recargar ya no parece desactivado) y cada botón pide una acción explícita: 'activar' o 'desactivar'. */
+(function () {
+  var cfg = document.getElementById('page-config');
+  var btnOn = document.getElementById('mant-activate-btn');
+  var btnOff = document.getElementById('mant-deactivate-btn');
+  if (!cfg || !btnOn || !btnOff) return;
 
-  const CSRF         = _cfg.dataset.csrf;
-  const URL_ESTADO   = _cfg.dataset.urlEstadoMantenimiento;
-  const URL_TOGGLE   = _cfg.dataset.urlToggleMantenimiento;
+  var CSRF = cfg.dataset.csrf, URL_ESTADO = cfg.dataset.urlEstadoMantenimiento, URL_TOGGLE = cfg.dataset.urlToggleMantenimiento;
+  function el(id) { return document.getElementById(id); }
+  var badge = el('mant-badge'), badgeTxt = el('mant-badge-txt'), barra = el('mant-status-bar');
+  var mensaje = el('mant-message'), fin = el('mant-end-time'), buscar = el('mant-buscar'), todosChk = el('mant-chk-header');
+  var filas = [].slice.call(document.querySelectorAll('.mant-fila'));
+  var checks = [].slice.call(document.querySelectorAll('.mant-chk'));
+  var botonesArea = [].slice.call(document.querySelectorAll('.mant-area-btn'));
+  var AREAS = { all: 'Todas las áreas', bilingue: 'Bilingüe', colegio: 'Colegio', staff: 'Staff' };
+  var area = 'all', activo = null, ocupado = false, reloj = null;
 
-  const badge        = document.getElementById('mant-badge');
-  const badgeTxt     = document.getElementById('mant-badge-txt');
-  const statusBar    = document.getElementById('mant-status-bar');
-  const activateBtn  = document.getElementById('mant-activate-btn');
-  const deactivateBtn= document.getElementById('mant-deactivate-btn');
-  const messageInput = document.getElementById('mant-message');
-  const endTimeInput = document.getElementById('mant-end-time');
-  const blockedCount = document.getElementById('mant-blocked-count');
-  const contador     = document.getElementById('mant-contador');
-
-  // Guard: modal only present for superusers
-  if (!badge) return;
-
-  let selectedArea = 'all';
-  let countdownInterval = null;
-
-  // ── Área buttons ────────────────────────────────────────────────────
-  const hints = {
-    all:     document.getElementById('mant-hint-all'),
-    bilingue:document.getElementById('mant-hint-bilingue'),
-    colegio: document.getElementById('mant-hint-colegio'),
-    staff:   document.getElementById('mant-hint-staff'),
-  };
-
-  function filtrarFilasPorArea(area) {
-    document.querySelectorAll('.mant-fila').forEach(tr => {
-      const isStaff = tr.dataset.staff === '1';
-      const groups  = tr.dataset.groups || '';
-      let visible = false;
-      if (area === 'staff')         visible = isStaff;
-      else if (area === 'all')      visible = true; // <--- hecho por claude code: todas las áreas = todos (staff + maestros)
-      else if (area === 'bilingue') visible = !isStaff && groups.includes('maestros_bilingue');
-      else if (area === 'colegio')  visible = !isStaff && groups.includes('maestros_colegio');
-      tr.style.display = visible ? '' : 'none';
-      if (!visible) tr.querySelector('.mant-chk').checked = false;
-    });
-    actualizarContador();
+  // ── Lista de usuarios ───────────────────────────────────────────────
+  function chk(tr) { return tr.querySelector('.mant-chk'); }
+  function marcados() { return checks.filter(function (c) { return c.checked; }); }
+  function esDelArea(tr) {
+    var staff = tr.dataset.staff === '1', grupos = (tr.dataset.groups || '').split(/\s+/);
+    if (area === 'all') return true;
+    if (area === 'staff') return staff;
+    return !staff && grupos.indexOf('maestros_' + area) !== -1;
   }
+  // visible = (es del área, o ya está elegido) y coincide con la búsqueda
+  function pintarFilas() {
+    var q = buscar.value.trim().toLowerCase();
+    filas.forEach(function (tr) {
+      var coincide = tr.dataset.nombre.indexOf(q) !== -1 || tr.dataset.email.indexOf(q) !== -1;
+      tr.style.display = (esDelArea(tr) || chk(tr).checked) && coincide ? '' : 'none';
+    });
+    contar();
+  }
+  function visibles() { return filas.filter(function (tr) { return tr.style.display !== 'none'; }); }
+  function contar() {
+    var n = marcados().length, v = visibles();
+    el('mant-contador').textContent = n + (n === 1 ? ' seleccionado' : ' seleccionados');
+    el('mant-blocked-count').textContent = n + (n === 1 ? ' usuario elegido' : ' usuarios elegidos');
+    el('mant-blocked-count').style.display = n ? '' : 'none';
+    todosChk.checked = v.length > 0 && v.every(function (tr) { return chk(tr).checked; });
+  }
+  function pintarArea() {
+    botonesArea.forEach(function (b) {
+      var si = b.dataset.area === area;
+      b.classList.toggle('btn-primary', si);
+      b.classList.toggle('btn-outline-primary', !si);
+    });
+    Object.keys(AREAS).forEach(function (a) { var h = el('mant-hint-' + a); if (h) h.style.display = a === area ? '' : 'none'; });
+  }
+  function marcarVisibles(si) { visibles().forEach(function (tr) { chk(tr).checked = si; }); contar(); }
 
-  document.querySelectorAll('.mant-area-btn').forEach(btn => {
-    btn.addEventListener('click', function(){
-      selectedArea = this.dataset.area;
-      document.querySelectorAll('.mant-area-btn').forEach(b => {
-        b.classList.remove('btn-primary'); b.classList.add('btn-outline-primary');
-      });
-      this.classList.remove('btn-outline-primary'); this.classList.add('btn-primary');
-      Object.values(hints).forEach(h => { if(h) h.style.display = 'none'; });
-      if (hints[selectedArea]) hints[selectedArea].style.display = '';
-      filtrarFilasPorArea(selectedArea);
+  botonesArea.forEach(function (b) {
+    b.addEventListener('click', function () {
+      area = b.dataset.area;
+      filas.forEach(function (tr) { if (!esDelArea(tr)) chk(tr).checked = false; });
+      pintarArea(); pintarFilas();
     });
   });
-  // Aplicar filtro inicial
-  filtrarFilasPorArea('all');
+  buscar.addEventListener('input', pintarFilas);
+  el('mant-sel-todos').addEventListener('click', function () { marcarVisibles(true); });
+  el('mant-desel-todos').addEventListener('click', function () { checks.forEach(function (c) { c.checked = false; }); pintarFilas(); });
+  todosChk.addEventListener('change', function () { marcarVisibles(todosChk.checked); });
+  checks.forEach(function (c) { c.addEventListener('change', contar); });
 
-  // ── Tabla usuarios ──────────────────────────────────────────────────
-  function actualizarContador(){
-    const n = document.querySelectorAll('.mant-chk:checked').length;
-    contador.textContent = n + ' seleccionados';
-    if(n > 0){
-      blockedCount.textContent = n + ' usuario' + (n > 1 ? 's' : '') + ' bloqueado' + (n > 1 ? 's' : '');
-      blockedCount.style.display = '';
+  // ── Tiempo restante ─────────────────────────────────────────────────
+  function dos(n) { return (n < 10 ? '0' : '') + n; }
+  function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+  function restante(ms) {
+    var t = Math.max(0, Math.floor(ms / 1000));
+    var d = Math.floor(t / 86400), h = Math.floor(t % 86400 / 3600), m = Math.floor(t % 3600 / 60), s = t % 60;
+    if (d) return plural(d, 'día', 'días') + ', ' + plural(h, 'hora', 'horas') + ' y ' + plural(m, 'minuto', 'minutos');
+    if (h) return plural(h, 'hora', 'horas') + ', ' + dos(m) + ' min y ' + dos(s) + ' s';
+    return m ? plural(m, 'minuto', 'minutos') + ' y ' + dos(s) + ' s' : plural(s, 'segundo', 'segundos');
+  }
+  function fechaLarga(f) {
+    return f.toLocaleDateString('es-HN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+      ', ' + f.toLocaleTimeString('es-HN', { hour: 'numeric', minute: '2-digit' });
+  }
+  function escapar(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function pararReloj() { if (reloj) clearInterval(reloj); reloj = null; }
+  function iniciarReloj(hasta) {
+    function tic() {
+      var falta = hasta - Date.now(), t = el('mant-restante');
+      if (t) t.textContent = falta > 0 ? 'Faltan ' + restante(falta) : 'Finalizando…';
+      if (badgeTxt) badgeTxt.textContent = 'ACTIVO' + (falta >= 86400000 ? ' · ' + plural(Math.floor(falta / 86400000), 'día', 'días') : '');
+      if (falta <= 0) { pararReloj(); setTimeout(function () { consultar(true); }, 2000); }
+    }
+    reloj = setInterval(tic, 1000);
+    tic();
+  }
+
+  // ── Estado ──────────────────────────────────────────────────────────
+  function aviso(tipo, html) {
+    barra.className = 'alert alert-' + tipo + ' py-2 mb-3';
+    barra.style.display = '';
+    barra.innerHTML = html;
+  }
+  function controles() {
+    var fijo = ocupado || activo !== false;     // activo, cambiando o sin saber el estado: no se edita
+    [mensaje, fin, buscar, todosChk, el('mant-sel-todos'), el('mant-desel-todos')].concat(botonesArea, checks)
+      .forEach(function (x) { x.disabled = fijo; });
+    btnOn.style.display = activo === true ? 'none' : '';
+    btnOff.style.display = activo === true ? '' : 'none';
+    btnOn.disabled = ocupado || activo === null;
+    btnOff.disabled = ocupado;
+  }
+  function aplicar(d) {
+    pararReloj();
+    activo = !!d.activo;
+    area = AREAS[d.area] ? d.area : 'all';
+    var elegidos = (d.blocked_users || []).map(function (e) { return e.toLowerCase(); });
+    mensaje.value = d.message || '';
+    fin.value = activo ? (d.end_time || '') : '';
+    buscar.value = '';
+    checks.forEach(function (c) { c.checked = elegidos.indexOf(c.value.toLowerCase()) !== -1; });
+    pintarArea(); pintarFilas();
+    if (badge) { badge.style.display = activo ? '' : 'none'; badgeTxt.textContent = 'ACTIVO'; }
+    if (activo) {
+      var hasta = d.end_time ? new Date(d.end_time) : null;
+      if (hasta && isNaN(hasta)) hasta = null;
+      var quien = elegidos.length ? plural(elegidos.length, 'usuario específico', 'usuarios específicos') : AREAS[area];
+      aviso('danger', '<div class="d-flex flex-wrap justify-content-between gap-2"><div><i class="ti ti-lock me-1"></i>' +
+        '<strong>Mantenimiento ACTIVO</strong> · ' + quien + '</div><div class="text-md-end">' +
+        (hasta ? '<div>Termina: <strong>' + escapar(fechaLarga(hasta)) + '</strong></div><div class="small" id="mant-restante"></div>'
+               : 'Sin fecha de fin: termina cuando lo desactives.') + '</div></div>');
+      if (hasta) iniciarReloj(hasta);
     } else {
-      blockedCount.style.display = 'none';
+      aviso('success', '<i class="ti ti-check me-1"></i>Sistema <strong>disponible</strong>: no hay mantenimiento general activo.');
     }
+    controles();
+    // mantenimiento_modo.js (bloqueo por formulario) espera este aviso para no guardar con la lista vacía
+    document.dispatchEvent(new CustomEvent('tc-mant-estado', { detail: { activo: activo } }));
   }
-
-  document.getElementById('mant-buscar').addEventListener('input', function(){
-    const q = this.value.toLowerCase();
-    document.querySelectorAll('.mant-fila').forEach(tr => {
-      tr.style.display = (tr.dataset.nombre.includes(q) || tr.dataset.email.includes(q)) ? '' : 'none';
+  function leer(r) {
+    return r.json().catch(function () { throw new Error('Respuesta no válida. Puede que tu sesión haya vencido: recarga la página.'); });
+  }
+  function falla(e, texto) {
+    var t = e instanceof TypeError ? 'Sin conexión con el servidor.' : (e && e.message) || '';
+    aviso('warning', '<i class="ti ti-alert-triangle me-1"></i><strong>' + texto + '</strong> ' + escapar(t));
+  }
+  // soloSiCambio: no pisa lo que se esté escribiendo si el estado sigue igual
+  function consultar(soloSiCambio) {
+    if (ocupado) return Promise.resolve();
+    return fetch(URL_ESTADO, { cache: 'no-store' }).then(leer).then(function (d) {
+      if (!d.ok) throw new Error(d.error || '');
+      if (ocupado || (soloSiCambio && d.activo === activo && !d.activo)) return;
+      aplicar(d);
+    }).catch(function (e) {
+      if (soloSiCambio && activo !== null) return;
+      activo = null; controles();
+      falla(e, 'No se pudo consultar el estado. Recarga la página antes de hacer cambios.');
     });
-  });
+  }
 
-  document.getElementById('mant-sel-todos').addEventListener('click', () => {
-    document.querySelectorAll('.mant-fila:not([style*="none"]) .mant-chk').forEach(c => c.checked = true);
-    document.getElementById('mant-chk-header').checked = true;
-    actualizarContador();
-  });
-
-  document.getElementById('mant-desel-todos').addEventListener('click', () => {
-    document.querySelectorAll('.mant-chk').forEach(c => c.checked = false);
-    document.getElementById('mant-chk-header').checked = false;
-    actualizarContador();
-  });
-
-  document.getElementById('mant-chk-header').addEventListener('change', function(){
-    document.querySelectorAll('.mant-fila:not([style*="none"]) .mant-chk').forEach(c => c.checked = this.checked);
-    actualizarContador();
-  });
-
-  document.querySelectorAll('.mant-chk').forEach(c => c.addEventListener('change', actualizarContador));
-
-  // ── Utilidades ──────────────────────────────────────────────────────
-  function pad(n){ return String(n).padStart(2,'0'); }
-
-  function startCountdown(endTimeStr){
-    if(countdownInterval) clearInterval(countdownInterval);
-    if(!endTimeStr) return;
-    const endDt = new Date(endTimeStr);
-    function tick(){
-      const diff = endDt - Date.now();
-      if(diff <= 0){ badgeTxt.textContent = 'ACTIVO'; return; }
-      const h = Math.floor(diff/3600000);
-      const m = Math.floor((diff%3600000)/60000);
-      const s = Math.floor((diff%60000)/1000);
-      badgeTxt.textContent = `ACTIVO ${pad(h)}:${pad(m)}:${pad(s)}`;
+  function confirmar(accion) {
+    if (!window.Swal) {
+      if (accion === 'desactivar') return Promise.resolve(true);
+      falla(new Error('Recarga la página con internet e inténtalo de nuevo.'), 'No se pudo abrir la confirmación; no se activó nada.');
+      return Promise.resolve(false);
     }
-    tick();
-    countdownInterval = setInterval(tick, 1000);
-  }
-
-  function setInputsDisabled(dis){
-    messageInput.disabled = dis;
-    endTimeInput.disabled  = dis;
-    document.querySelectorAll('.mant-area-btn').forEach(b => b.disabled = dis);
-    document.querySelectorAll('.mant-chk, #mant-chk-header, #mant-sel-todos, #mant-desel-todos, #mant-buscar').forEach(el => el.disabled = dis);
-  }
-
-  function aplicarEstado(data){
-    const activo = data.activo;
-
-    if(activo){
-      badge.style.display     = '';
-      statusBar.style.display = '';
-      statusBar.className     = 'alert alert-danger py-2 mb-3';
-      const areaLabel = {all:'Todas las áreas', bilingue:'Bilingüe', colegio:'Colegio', staff:'Staff'}[data.area] || data.area;
-      const blocked = data.blocked_users || [];
-      let extra = blocked.length
-        ? ` — <strong>${blocked.length} usuario${blocked.length>1?'s':''} específico${blocked.length>1?'s':''}</strong>`
-        : '';
-      statusBar.innerHTML = `<i class="ti ti-lock me-1"></i><strong>Mantenimiento ACTIVO</strong> — Área: ${areaLabel}${extra}`;
-      activateBtn.style.display   = 'none';
-      deactivateBtn.style.display = '';
-      setInputsDisabled(true);
-      startCountdown(data.end_time || '');
-
-      // Marcar checkboxes de los usuarios bloqueados (solo lectura)
-      document.querySelectorAll('.mant-chk').forEach(c => {
-        c.checked  = blocked.includes(c.value.toLowerCase());
-      });
-      actualizarContador();
+    var n = marcados().length, hasta = fin.value ? new Date(fin.value) : null, html;
+    if (accion === 'activar') {
+      html = (n ? 'Se bloqueará solo a <strong>' + plural(n, 'usuario elegido', 'usuarios elegidos') + '</strong>.'
+                : 'No elegiste usuarios: se bloqueará a <strong>' + AREAS[area] + '</strong>.') + '<br>' +
+        (hasta ? 'Termina: <strong>' + escapar(fechaLarga(hasta)) + '</strong>.' : 'No tiene fecha de fin.') +
+        '<br><br>Se enviará un correo a las personas bloqueadas.';
     } else {
-      badge.style.display     = 'none';
-      statusBar.style.display = '';
-      statusBar.className     = 'alert alert-success py-2 mb-3';
-      statusBar.innerHTML     = '<i class="ti ti-check me-1"></i>Sistema <strong>activo</strong> — No hay mantenimiento en curso.';
-      activateBtn.style.display   = '';
-      deactivateBtn.style.display = 'none';
-      setInputsDisabled(false);
-      if(countdownInterval){ clearInterval(countdownInterval); badgeTxt.textContent = 'ACTIVO'; }
-      if(data.message)  messageInput.value = data.message;
-      if(data.end_time) endTimeInput.value  = data.end_time;
-      // Sincronizar área
-      selectedArea = data.area || 'all';
-      document.querySelectorAll('.mant-area-btn').forEach(b => {
-        const sel = b.dataset.area === selectedArea;
-        b.classList.toggle('btn-primary', sel);
-        b.classList.toggle('btn-outline-primary', !sel);
-      });
-      Object.values(hints).forEach(h => { if(h) h.style.display = 'none'; });
-      if (hints[selectedArea]) hints[selectedArea].style.display = '';
-      filtrarFilasPorArea(selectedArea);
-
-      // Limpiar selección de usuarios
-      document.querySelectorAll('.mant-chk').forEach(c => c.checked = false);
-      document.getElementById('mant-chk-header').checked = false;
-      actualizarContador();
+      html = 'Las personas bloqueadas podrán volver a entrar y recibirán un correo.' +
+        '<br><br>El bloqueo por formulario no se quita.';
     }
+    return window.Swal.fire({
+      icon: accion === 'activar' ? 'warning' : 'question',
+      title: accion === 'activar' ? '¿Activar el mantenimiento?' : '¿Desactivar el mantenimiento?',
+      html: html, showCancelButton: true, cancelButtonText: 'Cancelar', focusCancel: true,
+      confirmButtonText: accion === 'activar' ? 'Sí, activar' : 'Sí, desactivar',
+      confirmButtonColor: accion === 'activar' ? '#d63939' : '#2fb344'
+    }).then(function (r) { return r.isConfirmed; });
   }
 
-  // Cargar estado al abrir el modal
-  const modalEl = document.getElementById('modalMantenimiento');
-  if (modalEl) {
-    modalEl.addEventListener('show.bs.modal', function(){
-      fetch(URL_ESTADO).then(r => r.json()).then(aplicarEstado);
+  function cambiar(accion) {
+    if (ocupado || activo === null) return;
+    if (accion === 'activar' && fin.value && new Date(fin.value) <= new Date()) {
+      falla(new Error('Elige una fecha futura o déjala vacía.'), 'La fecha de fin ya pasó.');
+      fin.focus();
+      return;
+    }
+    confirmar(accion).then(function (si) {
+      if (!si || ocupado) return;
+      var datos = { accion: accion };
+      if (accion === 'activar') {
+        datos.area = area; datos.message = mensaje.value.trim(); datos.end_time = fin.value;
+        datos.blocked_users = marcados().map(function (c) { return c.value; });
+      }
+      ocupado = true; controles();
+      fetch(URL_TOGGLE, {
+        method: 'POST', headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' }, body: JSON.stringify(datos)
+      }).then(leer).then(function (d) {
+        ocupado = false;
+        if (!d.ok) { controles(); falla(new Error(d.error || ''), 'No se aplicó el cambio.'); return; }
+        aplicar(d);
+      }).catch(function (e) {
+        // no se sabe si el servidor alcanzó a aplicarlo: se vuelve a consultar el estado real
+        ocupado = false; controles();
+        falla(e, 'No se recibió respuesta; consultando el estado real…');
+        setTimeout(function () { consultar(false); }, 1500);
+      });
     });
   }
+  btnOn.addEventListener('click', function () { cambiar('activar'); });
+  btnOff.addEventListener('click', function () { cambiar('desactivar'); });
 
-  // Badge en page load
-  fetch(URL_ESTADO).then(r => r.json()).then(d => {
-    if(d.activo){ badge.style.display = ''; startCountdown(d.end_time || ''); }
-  });
+  var modal = el('modalMantenimiento');
+  if (modal) modal.addEventListener('show.bs.modal', function () { consultar(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) consultar(true); });
 
-  window.mantToggle = async function(){
-    activateBtn.disabled   = true;
-    deactivateBtn.disabled = true;
-    const blockedUsers = [...document.querySelectorAll('.mant-chk:checked')].map(c => c.value);
-    const payload = {
-      area:          selectedArea,
-      message:       messageInput.value.trim(),
-      end_time:      endTimeInput.value,
-      blocked_users: blockedUsers,
-    };
-    try {
-      const res = await fetch(URL_TOGGLE, {
-        method: 'POST',
-        headers: { 'X-CSRFToken': CSRF, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if(data.ok) aplicarEstado(data);
-    } catch(e) {
-      alert('Error al cambiar el estado de mantenimiento.');
-    }
-    activateBtn.disabled   = false;
-    deactivateBtn.disabled = false;
-  };
+  aviso('secondary', '<span class="spinner-border spinner-border-sm me-2"></span>Consultando el estado del mantenimiento…');
+  controles();
+  consultar(false);
 })();

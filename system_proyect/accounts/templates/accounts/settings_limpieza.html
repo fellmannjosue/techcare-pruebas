@@ -4,7 +4,7 @@
 
 {% block settings_content %}
 {# <--- hecho por claude code (13-nov-2026): paso 1 guardar JSON general (ZIP) · paso 2 limpiar la BD de esos módulos #}
-<div id="lp-cfg" hidden data-descarga="{% if listo %}{% url 'settings_limpieza_descargar' %}?f={{ listo }}{% endif %}" data-frase="{{ frase }}"></div>
+<div id="lp-cfg" hidden data-descarga="{% if listo %}{% url 'settings_limpieza_descargar' %}?f={{ listo }}{% endif %}" data-frase="{{ frase }}" data-frase-restaurar="{{ frase_restaurar }}" data-analizar="{% url 'settings_limpieza_analizar' %}"></div>
 
 <div class="alert alert-warning">
   <div class="d-flex gap-2">
@@ -56,13 +56,15 @@
       <thead><tr><th>Respaldo</th><th>Módulos</th><th>Tamaño</th><th>Estado</th><th class="w-1"></th></tr></thead>
       <tbody>
         {% for r in respaldos %}
-        <tr{% if r.nombre == listo %} class="table-success"{% endif %}>
+        <tr{% if r.nombre == listo or r.nombre == subido %} class="table-success"{% endif %}>
           <td><div class="fw-semibold">{{ r.fecha|date:"d/m/Y H:i" }}</div><div class="text-muted small">{{ r.nombre }} · {{ r.usuario }}</div></td>
           <td class="small">{{ r.modulos|join:" · " }}</td>
           <td class="text-nowrap">{{ r.mb }} MB</td>
-          <td>{% if r.limpiado %}<span class="badge bg-secondary-lt">BD limpiada</span>{% elif r.vigente %}<span class="badge bg-green-lt text-green">Listo para limpiar</span>{% else %}<span class="badge bg-yellow-lt text-yellow">Vencido</span>{% endif %}</td>
+          <td>{% if r.subido %}<span class="badge bg-purple-lt text-purple">Subido</span>{% elif r.limpiado %}<span class="badge bg-secondary-lt">BD limpiada</span>{% elif r.vigente %}<span class="badge bg-green-lt text-green">Listo para limpiar</span>{% else %}<span class="badge bg-yellow-lt text-yellow">Vencido</span>{% endif %}
+            {% if r.restaurado %}<div class="small text-muted mt-1"><i class="ti ti-restore"></i> Restaurado {{ r.restaurado.fecha|slice:":10" }} · {{ r.restaurado.agregados }} reg.</div>{% endif %}</td>
           <td class="text-nowrap">
             <a class="btn btn-sm" href="{% url 'settings_limpieza_descargar' %}?f={{ r.nombre }}"><i class="ti ti-download me-1"></i>Descargar</a>
+            <button type="button" class="btn btn-sm btn-outline-success lp-restaurar" data-respaldo="{{ r.nombre }}" data-modulos="{{ r.modulos|join:' · ' }}"><i class="ti ti-restore me-1"></i>Restaurar</button>
             {% if r.vigente %}<button type="button" class="btn btn-sm btn-danger lp-limpiar" data-respaldo="{{ r.nombre }}" data-modulos="{{ r.modulos|join:' · ' }}"><i class="ti ti-trash me-1"></i>Limpiar BD</button>{% endif %}
           </td>
         </tr>
@@ -71,6 +73,61 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="card mt-3" id="lp-form-subir">{# <--- hecho por claude code (07-dic-2026): paso 3 · subir un respaldo descargado antes #}
+  {% csrf_token %}
+  <input type="hidden" name="accion" value="subir">
+  <div class="card-header">
+    <h3 class="card-title"><span class="badge bg-green text-white me-2">3</span>Restaurar un respaldo descargado</h3>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small mb-2">Para los respaldos de la lista de arriba usa su botón <b>Restaurar</b>. Si el respaldo está en tu computadora, súbelo aquí: queda en la lista como <span class="badge bg-purple-lt text-purple">Subido</span> y desde ahí lo restauras. Solo se aceptan los ZIP de esta pantalla (un ZIP con otras tablas se rechaza entero).</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <input type="file" name="zip" accept=".zip" class="form-control" style="max-width:28rem" id="lp-zip" required>
+      <button type="submit" class="btn btn-success" id="lp-btn-subir" disabled><i class="ti ti-upload me-1"></i>Subir respaldo</button>
+    </div>
+  </div>
+</form>
+
+<div class="modal fade" id="lp-modal-restaurar" tabindex="-1">{# <--- hecho por claude code (07-dic-2026): confirmación de Restaurar con el análisis #}
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <form method="post" class="modal-content" id="lp-form-restaurar">
+      {% csrf_token %}
+      <input type="hidden" name="accion" value="restaurar">
+      <input type="hidden" name="respaldo" id="lp-r-respaldo">
+      <div class="modal-status bg-success"></div>
+      <div class="modal-header"><h5 class="modal-title"><i class="ti ti-restore me-1"></i>Restaurar respaldo</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="mb-1"><code id="lp-r-nom"></code> · <span id="lp-r-mods" class="text-muted small"></span></p>
+        <p class="text-muted small">Solo se <b>agregan</b> los registros que faltan. Lo que ya existe en la base de datos no se cambia ni se duplica, y los archivos que ya están no se reemplazan.</p>
+        <div id="lp-r-cargando" class="text-center text-muted py-4"><span class="spinner-border spinner-border-sm me-1"></span>Revisando el respaldo…</div>
+        <div id="lp-r-error" class="alert alert-danger" hidden></div>
+        <div id="lp-r-res" hidden>
+          <div class="row g-2 mb-3">
+            <div class="col-4"><div class="lp-kpi"><div class="lp-kpi-n text-green" id="lp-r-agregar">0</div><div class="small text-muted">registros a agregar</div></div></div>
+            <div class="col-4"><div class="lp-kpi"><div class="lp-kpi-n" id="lp-r-existen">0</div><div class="small text-muted">ya existen (no se tocan)</div></div></div>
+            <div class="col-4"><div class="lp-kpi"><div class="lp-kpi-n text-blue" id="lp-r-arch">0</div><div class="small text-muted">archivos a copiar</div></div></div>
+          </div>
+          <div class="table-responsive lp-r-tabla">
+            <table class="table table-sm card-table">
+              <thead><tr><th>Tabla</th><th class="text-end">En el respaldo</th><th class="text-end">Ya existen</th><th class="text-end">Se agregan</th></tr></thead>
+              <tbody id="lp-r-filas"></tbody>
+            </table>
+          </div>
+          <div id="lp-r-nada" class="alert alert-info mt-3" hidden>No hay nada que restaurar: todo lo del respaldo ya está en la base de datos.</div>
+          <div id="lp-r-confirmar" class="mt-3">
+            <div class="mb-3"><label class="form-label">Tu contraseña</label><input type="password" name="password" class="form-control" autocomplete="current-password" id="lp-r-pass"></div>
+            <div><label class="form-label">Escribe <b>{{ frase_restaurar }}</b></label><input type="text" name="frase" class="form-control" id="lp-r-frase" autocomplete="off"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-success" id="lp-btn-restaurar" disabled><i class="ti ti-restore me-1"></i>Restaurar</button>
+      </div>
+    </form>
   </div>
 </div>
 
@@ -84,7 +141,7 @@
       <div class="modal-header"><h5 class="modal-title text-danger"><i class="ti ti-alert-octagon me-1"></i>Limpiar la base de datos</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
         <p>Se borrarán <b>todos los registros</b> (y su historial) de: <b id="lp-mods"></b>.</p>
-        <p class="text-muted small">Solo se podrán recuperar restaurando el respaldo <code id="lp-nom"></code>.</p>
+        <p class="text-muted small">Solo se podrán recuperar con el botón <b>Restaurar</b> del respaldo <code id="lp-nom"></code>.</p>
         <div class="mb-3"><label class="form-label">Tu contraseña</label><input type="password" name="password" class="form-control" required autocomplete="current-password"></div>
         <div><label class="form-label">Escribe <b>{{ frase }}</b></label><input type="text" name="frase" class="form-control" id="lp-frase" required autocomplete="off"></div>
       </div>
@@ -98,9 +155,9 @@
 {% endblock %}
 
 {% block vendor_head %}{{ block.super }}
-  <link rel="stylesheet" href="{% static 'accounts/css/settings_limpieza.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'accounts/css/settings_limpieza.css' %}?v=2">
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'accounts/js/settings_limpieza.js' %}?v=1"></script>
+<script src="{% static 'accounts/js/settings_limpieza.js' %}?v=2"></script>
 {% endblock %}

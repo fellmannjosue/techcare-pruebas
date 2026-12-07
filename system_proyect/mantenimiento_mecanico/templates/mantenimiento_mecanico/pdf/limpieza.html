@@ -2,6 +2,8 @@
 <html lang="es"><head><meta charset="utf-8"><title>{{ l.codigo }}</title>
 <link rel="stylesheet" href="{% static 'mantenimiento_mecanico/css/pdf.css' %}"></head>
 <body class="ficha">
+{# <--- hecho por claude code (07-dic-2026): el pie va ANTES del contenido para que salga en el margen de TODAS las páginas #}
+<div class="pie">Registrado por {{ l.registrado_por.get_full_name|default:l.registrado_por.username|default:"—" }} el {{ l.creado|date:"d/m/Y H:i" }} · TechCare</div>
 {# <--- hecho por claude code (19-oct-2026): ficha del mantenimiento del tanque (limpieza del tanque y del filtro) #}
 {% with titulo="Mantenimiento del tanque · "|add:insumo.nombre derecha="<b>"|add:l.codigo|add:"</b>" %}{% include 'mantenimiento_mecanico/pdf/_cabecera.html' %}{% endwith %}
 <table class="datos">
@@ -18,5 +20,4 @@
   <div class="firma"><div class="linea"></div><div class="nom">{{ l.responsable }}</div><div class="cargo">Responsable de la limpieza</div></div>
   <div class="firma"><div class="linea"></div><div class="nom">{{ auditora.0 }}</div><div class="cargo">{{ auditora.1 }}</div></div>
 </div>
-<div class="pie">Registrado por {{ l.registrado_por.get_full_name|default:l.registrado_por.username|default:"—" }} el {{ l.creado|date:"d/m/Y H:i" }} · TechCare</div>
 </body></html>

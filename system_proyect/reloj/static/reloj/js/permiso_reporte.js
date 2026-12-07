@@ -27,7 +27,8 @@
           { orderable: false, targets: '_all' },
           { orderable: true,  targets: 0 }
         ],
-        language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json' }
+        language: { url: 'https://cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json' },
+        initComplete: function () { buscadorDesplegable(this.api(), sel.slice(1)); }
       });
     });
     document.querySelectorAll('button[data-bs-toggle="tab"]').forEach(function(b){
@@ -36,6 +37,28 @@
       });
     });
   });
+
+  /* <--- hecho por claude code (26-nov-2026): el «Buscar» de la tabla también despliega la lista de empleados (datalist) */
+  function buscadorDesplegable(api, tablaId) {
+    var input = document.querySelector('#' + tablaId + '_filter input');
+    if (!input) return;
+    var nombres = [];
+    api.column(0).nodes().each(function (td) {
+      var n = td.querySelector('.fw-semibold');
+      var t = (n ? n.textContent : (td.textContent || '').split('\n')[0]).trim();
+      if (t && nombres.indexOf(t) === -1) nombres.push(t);
+    });
+    if (!nombres.length) return;
+    nombres.sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    var dl = document.createElement('datalist');
+    dl.id = 'dl-' + tablaId;
+    nombres.forEach(function (t) { var o = document.createElement('option'); o.value = t; dl.appendChild(o); });
+    document.body.appendChild(dl);
+    input.setAttribute('list', dl.id);
+    input.setAttribute('placeholder', 'Escriba o elija un empleado');
+    input.setAttribute('autocomplete', 'off');
+    input.classList.add('tc-buscar-lista');
+  }
 
   function tipoColor(tipo){ return TIPO_COLORS[tipo] || '#e9ecef'; }
 

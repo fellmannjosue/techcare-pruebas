@@ -27,10 +27,6 @@ NOMBRE_RE = re.compile(r'^respaldo_\d{8}_\d{6}\.zip$')
 
 # clave → título, ícono, tablas que se BORRAN, tablas que se CONSERVAN (solo van en el respaldo como referencia)
 MODULOS = [
-    {'clave': 'servicio', 'titulo': 'Servicio técnico · fichas de mantenimiento', 'icono': 'ti-tool', 'color': '#0ca678',
-     'nota': 'Computadoras, impresoras, control, inspecciones, entregas, recogidas, casos especiales, cambios, reasignaciones, préstamos, mantenimientos y reparaciones. El inventario NO se toca.',
-     'borrar': ['mantenimiento.MaintenanceRecord', 'mantenimiento.FotoMantenimiento'],
-     'conservar': ['mantenimiento.TipoFalla']},
     {'clave': 'conducta', 'titulo': 'Coordinación Bilingüe y Colegio · conducta', 'icono': 'ti-clipboard-text', 'color': '#2563eb',
      'nota': 'Reportes conductuales, informativos, Progress Report, evidencias, tutorías y reforzamiento.',
      'borrar': ['conducta.ReporteConductual', 'conducta.ReporteInformativo', 'conducta.ProgressReport',
@@ -60,6 +56,8 @@ MODULOS = [
      'conservar': ['salidas_bano.PeriodoEscolar', 'salidas_bano.MaestroClase']},
 ]
 POR_CLAVE = {m['clave']: m for m in MODULOS}
+# <--- hecho por claude code (23-nov-2026): módulos retirados de la limpieza; sus respaldos se listan, pero ya no pueden borrar
+RETIRADOS = {'servicio': 'Servicio técnico · fichas de mantenimiento (retirado)'}
 
 
 def _modelo(label):
@@ -85,6 +83,14 @@ def tablas_borrar(clave):
         if h is not None:
             out.append(h)
     return out
+
+
+def _intermedias(labels):
+    """<--- hecho por claude code (30-nov-2026): tablas intermedias automáticas de los campos «muchos a muchos» DECLARADOS
+    en los modelos que se borran (p. ej. los incisos marcados en cada reporte). Son parte del registro y el respaldo ya
+    las guarda dentro de su JSON. No incluye las de otros modelos que apunten a estos ni las que tienen modelo propio."""
+    return {_label(f.remote_field.through) for lb in labels for f in _modelo(lb)._meta.many_to_many
+            if f.remote_field.through._meta.auto_created}
 
 
 def tablas_respaldo(clave):
@@ -213,8 +219,11 @@ def listar_respaldos():
         fecha = datetime.fromisoformat(man['fecha']) if man.get('fecha') else None
         out.append({'nombre': n, 'mb': round(os.path.getsize(ruta) / 1048576, 1), 'fecha': fecha,
                     'usuario': man.get('usuario', ''), 'limpiado': man.get('limpiado'),
-                    'modulos': [POR_CLAVE[c]['titulo'] for c in man.get('modulos', []) if c in POR_CLAVE],
-                    'vigente': bool(fecha and datetime.now() - fecha <= timedelta(hours=RESPALDO_HORAS) and not man.get('limpiado'))})
+                    'subido': man.get('subido'), 'restaurado': (man.get('restaurado') or [None])[-1],   # <--- hecho por claude code (07-dic-2026)
+                    'modulos': [POR_CLAVE[c]['titulo'] if c in POR_CLAVE else RETIRADOS.get(c, c) for c in man.get('modulos', [])],
+                    'vigente': bool(fecha and datetime.now() - fecha <= timedelta(hours=RESPALDO_HORAS) and not man.get('limpiado')
+                                    and not man.get('subido')
+                                    and all(c in POR_CLAVE for c in man.get('modulos', [])))})
     return out
 
 
@@ -247,10 +256,15 @@ def limpiar(nombre):
         raise Rechazo('No se encontró el respaldo.')
     if man.get('limpiado'):
         raise Rechazo('Ese respaldo ya se usó para limpiar. Guarda un JSON general nuevo.')
+    if man.get('subido'):   # <--- hecho por claude code (07-dic-2026): un ZIP subido solo sirve para restaurar
+        raise Rechazo('Un respaldo subido solo sirve para restaurar. Para limpiar, guarda un JSON general nuevo.')
     fecha = datetime.fromisoformat(man['fecha'])
     if datetime.now() - fecha > timedelta(hours=RESPALDO_HORAS):
         raise Rechazo(f'El respaldo tiene más de {RESPALDO_HORAS} horas. Guarda un JSON general nuevo antes de limpiar.')
     borrar = man['borrar']
+    autorizadas = {_label(t) for c in POR_CLAVE for t in tablas_borrar(c)}   # <--- hecho por claude code (23-nov-2026)
+    if set(borrar) - autorizadas:
+        raise Rechazo('Ese respaldo incluye un módulo que ya no se puede limpiar. No se borró nada.')
     # ¿Hay datos nuevos que no están en el respaldo?
     for lb in borrar:
         model = _modelo(lb)
@@ -258,7 +272,7 @@ def limpiar(nombre):
         ahora = _huella(model)
         if ahora['n'] > info.get('n', 0) or _hay_nuevos(ahora, info):
             raise Rechazo(f'Hay registros nuevos en «{model._meta.verbose_name_plural}» desde el respaldo. Guarda un JSON general nuevo.')
-    permitidos = set(borrar)
+    permitidos = set(borrar) | _intermedias(borrar)
     total = {}
     with transaction.atomic():
         base = [lb for lb in borrar if not lb.split('.')[1].startswith('Historical')]
@@ -276,3 +290,217 @@ def limpiar(nombre):
     with open(ruta_respaldo(nombre)[:-4] + '.json', 'w', encoding='utf-8') as f:
         json.dump(man, f, ensure_ascii=False)
     return total
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# <--- hecho por claude code (07-dic-2026): Paso 3 «Restaurar» (pedido del usuario). Vuelve a meter en la BD lo que
+# trae un respaldo (uno guardado en el servidor o un ZIP subido). Reglas:
+#   · Solo tablas de los módulos de la limpieza (las de `tablas_respaldo`). Un ZIP con cualquier otra tabla (usuarios,
+#     grupos, permisos…) se rechaza ENTERO sin tocar nada.
+#   · Solo se AGREGAN los registros que faltan (por llave primaria). Lo que ya existe no se pisa ni se duplica.
+#   · Todo en una transacción: si un registro choca con otro, no se restaura nada.
+#   · Las fotos/PDFs vuelven a media/ solo si el archivo no existe (nunca se reemplaza uno).
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════════
+FRASE_RESTAURAR = 'RESTAURAR'
+MAX_DESCOMPRIMIDO = 8 * 1024 ** 3                 # 8 GB: tope contra un ZIP «bomba»
+_EXT_PROHIBIDAS = {'.php', '.phtml', '.phar', '.py', '.pyc', '.sh', '.cgi', '.pl', '.exe', '.bat', '.js', '.html', '.htm',
+                   '.svg', '.xml', '.htaccess'}
+
+
+def _labels_permitidos():
+    return {_label(t) for c in POR_CLAVE for t in tablas_respaldo(c)}
+
+
+def _abrir_zip(ruta):
+    """Abre y valida el ZIP: manifiesto, tablas permitidas y tamaño. Devuelve (zipfile, manifiesto, {label: nombre_en_zip})."""
+    try:
+        z = zipfile.ZipFile(ruta)
+    except (zipfile.BadZipFile, OSError):
+        raise Rechazo('El archivo no es un ZIP de respaldo válido.')
+    try:
+        nombres = z.namelist()
+        if 'manifiesto.json' not in nombres:
+            raise Rechazo('El ZIP no trae manifiesto.json: no es un respaldo de TechCare.')
+        try:
+            man = json.loads(z.read('manifiesto.json').decode('utf-8'))
+        except Exception:
+            raise Rechazo('El manifiesto del respaldo está dañado.')
+        if sum(i.file_size for i in z.infolist()) > MAX_DESCOMPRIMIDO:
+            raise Rechazo('El respaldo es demasiado grande para restaurarlo desde aquí.')
+        datos = {}
+        for n in nombres:
+            if n.startswith('datos/') and n.endswith('.json'):
+                datos[n[len('datos/'):-len('.json')]] = n
+        if not datos:
+            raise Rechazo('El respaldo no trae datos.')
+        ajenas = sorted(set(datos) - _labels_permitidos())
+        retirados = [RETIRADOS[c] for c in man.get('modulos', []) if c in RETIRADOS] if isinstance(man, dict) else []
+        if ajenas and retirados:
+            raise Rechazo('Este respaldo incluye ' + ', '.join(retirados) + ', que ya no forma parte de la limpieza: '
+                          'no se puede restaurar desde aquí. No se restauró nada.')
+        if ajenas:
+            raise Rechazo('El respaldo trae tablas que no son de los módulos de limpieza (' + ', '.join(ajenas[:5]) +
+                          (', …' if len(ajenas) > 5 else '') + '). No se restauró nada.')
+        return z, man, datos
+    except Exception:
+        z.close()
+        raise
+
+
+def _leer_objetos(z, nombre):
+    """Lista de dicts del JSON de una tabla (formato de serialización de Django), validada."""
+    try:
+        objs = json.loads(z.read(nombre).decode('utf-8'))
+    except Exception:
+        raise Rechazo(f'El archivo {nombre} del respaldo está dañado.')
+    lb = nombre[len('datos/'):-len('.json')]
+    if not isinstance(objs, list) or any(not isinstance(o, dict) or (o.get('model') or '').lower() != lb.lower() for o in objs):
+        raise Rechazo(f'El archivo {nombre} trae registros de otra tabla. No se restauró nada.')
+    return objs
+
+
+def _pks_existentes(model, pks):
+    pk = model._meta.pk
+    out = set()
+    lista = [pk.to_python(p) for p in pks]
+    for i in range(0, len(lista), 1000):
+        out |= {str(p) for p in model._default_manager.filter(pk__in=lista[i:i + 1000]).values_list('pk', flat=True)}
+    return out
+
+
+def _ruta_media(rel):
+    """Ruta absoluta dentro de MEDIA_ROOT o None si el nombre intenta salirse o es de un tipo prohibido."""
+    raiz = os.path.realpath(str(settings.MEDIA_ROOT))
+    if not rel or rel.startswith('/') or '\\' in rel or '\x00' in rel:
+        return None
+    p = os.path.realpath(os.path.join(raiz, rel))
+    if not p.startswith(raiz + os.sep) or os.path.splitext(p)[1].lower() in _EXT_PROHIBIDAS or os.path.basename(p).startswith('.'):
+        return None
+    return p
+
+
+def _orden(labels):
+    """Tablas de datos primero (los catálogos que se conservan antes que lo que los usa), el historial al final."""
+    base = [lb for lb in labels if not lb.split('.')[1].startswith('Historical')]
+    hist = [lb for lb in labels if lb.split('.')[1].startswith('Historical')]
+    return base + hist
+
+
+def analizar(ruta):
+    """Qué haría la restauración, sin tocar nada: por tabla, cuántos registros trae, cuántos ya existen y cuántos se agregan."""
+    z, man, datos = _abrir_zip(ruta)
+    with z:
+        tablas = []
+        for lb in _orden(sorted(datos)):
+            model = _modelo(lb)
+            objs = _leer_objetos(z, datos[lb])
+            pks = [str(o.get('pk')) for o in objs]
+            existen = _pks_existentes(model, pks)
+            tablas.append({'label': lb, 'nombre': str(model._meta.verbose_name_plural), 'respaldo': len(pks),
+                           'existen': len(existen), 'agregar': len(pks) - len(existen)})
+        arch = [i for i in z.infolist() if i.filename.startswith('media/') and not i.is_dir()]
+        a_copiar = existentes = invalidos = 0
+        for i in arch:
+            p = _ruta_media(i.filename[len('media/'):])
+            if p is None:
+                invalidos += 1
+            elif os.path.exists(p):
+                existentes += 1
+            else:
+                a_copiar += 1
+    return {'fecha': man.get('fecha'), 'usuario': man.get('usuario', ''), 'tablas': tablas,
+            'agregar': sum(t['agregar'] for t in tablas), 'existen': sum(t['existen'] for t in tablas),
+            'archivos': {'copiar': a_copiar, 'existen': existentes, 'invalidos': invalidos},
+            'modulos': [POR_CLAVE[c]['titulo'] if c in POR_CLAVE else RETIRADOS.get(c, c) for c in man.get('modulos', [])]}
+
+
+def restaurar(ruta):
+    """Paso 3. Agrega lo que falta del respaldo. Devuelve {'tablas': {label: agregados}, 'archivos': copiados}."""
+    from django.core.serializers.base import DeserializationError
+    from django.db import IntegrityError, connection
+    z, man, datos = _abrir_zip(ruta)
+    agregados = {}
+    with z:
+        try:
+            with transaction.atomic():
+                with connection.constraint_checks_disabled():   # igual que loaddata: las llaves se revisan al final
+                    for lb in _orden(sorted(datos)):
+                        model = _modelo(lb)
+                        objs = _leer_objetos(z, datos[lb])
+                        existen = _pks_existentes(model, [str(o.get('pk')) for o in objs])
+                        nuevos = [o for o in objs if str(o.get('pk')) not in existen]
+                        if not nuevos:
+                            continue
+                        for d in serializers.deserialize('json', json.dumps(nuevos), ignorenonexistent=True):
+                            d.save()   # raw: sin señales de negocio ni historial nuevo (el historial viene en el respaldo)
+                        agregados[lb] = len(nuevos)
+                tablas = [_modelo(lb)._meta.db_table for lb in agregados]
+                tablas += [f.remote_field.through._meta.db_table for lb in agregados
+                           for f in _modelo(lb)._meta.many_to_many if f.remote_field.through._meta.auto_created]
+                if tablas:
+                    connection.check_constraints(table_names=tablas)
+        except IntegrityError as e:
+            raise Rechazo(f'No se restauró nada: un registro del respaldo choca con los datos actuales ({e}).')
+        except DeserializationError as e:
+            raise Rechazo(f'No se restauró nada: el respaldo tiene un registro que no se pudo leer ({e}).')
+        # Archivos: después de la BD (si la BD falla no se copia nada). Nunca se reemplaza un archivo existente.
+        copiados = 0
+        for i in z.infolist():
+            if not i.filename.startswith('media/') or i.is_dir():
+                continue
+            p = _ruta_media(i.filename[len('media/'):])
+            if p is None or os.path.exists(p):
+                continue
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with z.open(i) as src, open(p, 'xb') as dst:
+                while True:
+                    bloque = src.read(1024 * 1024)
+                    if not bloque:
+                        break
+                    dst.write(bloque)
+            copiados += 1
+    return {'tablas': agregados, 'archivos': copiados}
+
+
+def guardar_subido(archivo, usuario):
+    """Guarda un ZIP subido como respaldo del servidor (marcado «subido»: sirve para restaurar, nunca para limpiar)."""
+    os.makedirs(DIRECTORIO, exist_ok=True)
+    ahora = datetime.now()
+    nombre = ahora.strftime('respaldo_%Y%m%d_%H%M%S.zip')
+    ruta = os.path.join(DIRECTORIO, nombre)
+    if os.path.exists(ruta):
+        raise Rechazo('Espera un segundo y vuelve a subirlo.')
+    tmp = ruta + '.parcial'
+    try:
+        with open(tmp, 'wb') as f:
+            for trozo in archivo.chunks():
+                f.write(trozo)
+        z, man, _datos = _abrir_zip(tmp)
+        z.close()
+        os.replace(tmp, ruta)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    man.pop('limpiado', None)
+    man.update({'subido': ahora.isoformat(timespec='seconds'), 'subido_por': usuario.get_username(),
+                'archivo_original': os.path.basename(getattr(archivo, 'name', '') or '')[:200]})
+    with open(ruta[:-4] + '.json', 'w', encoding='utf-8') as f:
+        json.dump(man, f, ensure_ascii=False)
+    for p in (ruta, ruta[:-4] + '.json'):
+        try:
+            os.chmod(p, 0o664)
+        except OSError:
+            pass
+    return nombre
+
+
+def anotar_restauracion(nombre, usuario, resultado):
+    man = leer_manifiesto(nombre)
+    if not man:
+        return
+    man.setdefault('restaurado', []).append({'fecha': datetime.now().isoformat(timespec='seconds'),
+                                             'usuario': usuario.get_username(),
+                                             'agregados': sum(resultado['tablas'].values()),
+                                             'archivos': resultado['archivos']})
+    with open(ruta_respaldo(nombre)[:-4] + '.json', 'w', encoding='utf-8') as f:
+        json.dump(man, f, ensure_ascii=False)

@@ -31,7 +31,9 @@ h3 { font-size: 11pt; margin: 14px 0 6px; color: #1e3a8a; }
 .firma .linea { border-top: 1px solid #111; margin-bottom: 4px; }
 .firma .nom { font-weight: bold; }
 .firma .cargo { font-size: 8.5pt; color: #555; }
-.pie { position: fixed; bottom: 0; left: 0; right: 0; font-size: 7.5pt; color: #777; text-align: center; }
+/* <--- hecho por claude code (07-dic-2026): el pie va en el MARGEN de la hoja (antes position:fixed se montaba sobre la tabla) */
+.pie { position: running(pie); font-size: 7.5pt; color: #777; text-align: center; }
+@page { @bottom-center { content: element(pie); vertical-align: middle; } }
 
 /* <--- hecho por claude code (12-oct-2026): reportes de vehículos en carta horizontal (página con nombre) */
 @page apaisada { size: letter landscape; margin: 12mm 12mm 14mm; }

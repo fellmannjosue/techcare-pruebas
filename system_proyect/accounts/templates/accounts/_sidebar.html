@@ -118,16 +118,6 @@
   </li>
   {% endif %}
 
-  {# ── Contabilidad (permiso contabilidad.ver_contabilidad) ───────────────────────── #}
-  {% if nav_contabilidad %}
-  <li class="nav-item">
-    <a class="nav-link" href="{% url 'contabilidad:dashboard' %}">
-      <span class="nav-link-icon"><i class="ti ti-report-money text-teal"></i></span>
-      <span class="nav-link-title">Contabilidad</span>
-    </a>
-  </li>
-  {% endif %}
-
   {# <--- hecho por claude code: Red (ANA Network Manager) para grupos red / red_admin (no superuser) #}
   {% if nav_red and not request.user.is_superuser %}
   <li class="nav-item">

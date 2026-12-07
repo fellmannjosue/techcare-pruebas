@@ -143,7 +143,7 @@ def redactar(request):
         return JsonResponse({'ok': False, 'error': 'No hay texto para procesar.'}, status=400)
     texto = texto[:MAX_LARGO_REDACTAR]
 
-    system, mensaje = prompt_redactar(accion, texto)
+    system, mensaje = prompt_redactar(accion, texto, (datos.get('contexto') or '').strip())   # <--- hecho por claude code (26-nov-2026): contexto 'tecnico' para Red
     if system is None:
         return JsonResponse({'ok': False, 'error': 'Acción no válida.'}, status=400)
     if _excede_limite(request.user):

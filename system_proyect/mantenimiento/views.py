@@ -542,6 +542,10 @@ def maintenance_dashboard(request, tipo='computadoras'):
 
     # <--- hecho por claude code: la tabla va en 3 pestañas por tipo de equipo
     records_comp = [r for r in records if r.tipo_equipo == 'computadora']
+    # <--- hecho por claude code (23-nov-2026): clasificación por tipo de falla (de la que más fichas tiene a la que menos)
+    from collections import Counter as _Counter
+    _fallas = _Counter(r.tipo_falla.nombre.strip() if r.tipo_falla else '—' for r in records_comp)
+    fallas_comp = [{'nombre': n, 'total': c} for n, c in sorted(_fallas.items(), key=lambda x: (-x[1], x[0].lower()))]
     records_imp  = [r for r in records if r.tipo_equipo == 'impresora']
     records_ctrl = [r for r in records if r.tipo_equipo == 'control']
     records_insp = [r for r in records if r.tipo_equipo == 'inspeccion']
@@ -589,6 +593,7 @@ def maintenance_dashboard(request, tipo='computadoras'):
         'form':              form,
         'records':           records,
         'records_comp':      records_comp,
+        'fallas_comp':       fallas_comp,
         'records_imp':       records_imp,
         'records_ctrl':      records_ctrl,
         'records_insp':      records_insp,
@@ -635,6 +640,31 @@ def download_maintenance_pdf(request, record_id):
     return _ficha_pdf(request, record_id)
 
 
+# <--- hecho por claude code (01-dic-2026): «Fichas PDF (todas)» pasaba de 5 minutos (Gateway Timeout) y 180 MB. Las fotos de
+# 12 MP iban completas y reportlab las convertía a ASCII85 en Python puro (96 % del tiempo). Ahora van en binario y a un
+# tamaño de impresión. El archivo original NUNCA se modifica: la copia reducida vive solo en memoria.
+_FOTO_PDF_LADO = 1100   # px del lado mayor: más de 250 ppp en los 8.3 cm a los que se imprime
+
+
+def _foto_para_pdf(ruta):
+    """Copia JPEG reducida y derecha (EXIF) de una foto. Devuelve (BytesIO, ancho, alto)."""
+    from PIL import ImageOps
+    with PILImage.open(ruta) as im:
+        im.draft('RGB', (_FOTO_PDF_LADO, _FOTO_PDF_LADO))   # decodifica el JPEG ya reducido (mucho más rápido)
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ('RGBA', 'LA', 'P'):                  # transparencia sobre blanco, no sobre negro
+            im = im.convert('RGBA')
+            fondo = PILImage.new('RGB', im.size, (255, 255, 255))
+            fondo.paste(im, mask=im.split()[3])
+            im = fondo
+        im = im.convert('RGB')
+        im.thumbnail((_FOTO_PDF_LADO, _FOTO_PDF_LADO))
+        buf = BytesIO()
+        im.save(buf, 'JPEG', quality=82)
+    buf.seek(0)
+    return buf, im.width, im.height
+
+
 def _ficha_pdf(request, record_id):
     """<--- hecho por claude code (seguridad 05-nov-2026): cuerpo de la ficha PDF sin decorador (lo reutiliza control_fichas_pdf, que ya pasó el candado)."""
     import base64, re
@@ -643,6 +673,8 @@ def _ficha_pdf(request, record_id):
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, Image as RLImage
     from reportlab.lib.enums import TA_CENTER, TA_LEFT
+    from reportlab import rl_config
+    rl_config.useA85 = 0   # <--- hecho por claude code (01-dic-2026): imágenes en binario (ver _foto_para_pdf)
 
     record = get_object_or_404(MaintenanceRecord, id=record_id)
     if record.es_prestamo:   # <--- hecho por claude code (16-oct-2026): la solicitud de préstamo es una CARTA con 4 firmas
@@ -932,11 +964,9 @@ def _ficha_pdf(request, record_id):
     def _foto_flowable(foto, max_w=8.3*cm, max_h=6*cm):
         """RLImage escalada (respeta proporción) desde el archivo de la foto, o '' si falla."""
         try:
-            p = foto.imagen.path
-            with PILImage.open(p) as im:
-                iw, ih = im.size
+            datos, iw, ih = _foto_para_pdf(foto.imagen.path)
             ratio = min(max_w / float(iw), max_h / float(ih))
-            return RLImage(p, width=iw * ratio, height=ih * ratio)
+            return RLImage(datos, width=iw * ratio, height=ih * ratio)
         except Exception:
             return ""
 
@@ -1084,10 +1114,18 @@ def _ficha_pdf(request, record_id):
         col_sop = [Spacer(1, 1.2*cm), Paragraph(n_t, st_fija_g), Spacer(1, 0.15*cm),
                    HRFlowable(width="80%", thickness=0.8, color=colors.gray, hAlign="CENTER"), Spacer(1, 0.1*cm),
                    Paragraph("Firma del Técnico (Soporte)", st_firma_lbl), Paragraph(c_t, st_firma_sub)]
-        col_mae_g = [_firma_img(record.firma) or Spacer(1, 2.3*cm), Spacer(1, 0.1*cm),
+        # <--- hecho por claude code (30-nov-2026): sin firma digital, el nombre del maestro va SOBRE la línea (como el del técnico)
+        img_mae = _firma_img(record.firma)
+        if img_mae or not (record.teacher_name or '').strip():
+            arriba_mae = [img_mae or Spacer(1, 2.3*cm), Spacer(1, 0.1*cm)]
+            sub_mae = sub_maestro
+        else:
+            arriba_mae = [Spacer(1, 1.2*cm), Paragraph(_e(record.teacher_name), st_fija_g), Spacer(1, 0.15*cm)]
+            sub_mae = _e(record.grade) or "Asignado del equipo"
+        col_mae_g = arriba_mae + [
                      HRFlowable(width="80%", thickness=0.8, color=colors.gray, hAlign="CENTER"), Spacer(1, 0.1*cm),
                      Paragraph("Firma del Maestro", st_firma_lbl),
-                     Paragraph(sub_maestro or _e(record.teacher_name), st_firma_sub)]   # <--- hecho por claude code (seguridad 05-nov-2026): escapado
+                     Paragraph(sub_mae, st_firma_sub)]   # <--- hecho por claude code (seguridad 05-nov-2026): escapado
         firmas_tbl = Table([[col_sop, col_mae_g]], colWidths=[8.65*cm, 8.65*cm])
     firmas_tbl.setStyle(TableStyle([
         ("VALIGN", (0,0), (-1,-1), "BOTTOM"),
@@ -1244,7 +1282,31 @@ _REPORTES_TIPO = {
 }
 
 
-def _reporte_tipo_datos(tipo):
+def _falla_pedida(request, tipo):
+    """<--- hecho por claude code (23-nov-2026): tipo de falla elegido en la página de computadoras (?falla=)."""
+    return (request.GET.get('falla') or '').strip()[:100] if tipo == 'computadora' else ''
+
+
+def _filtrar_falla(qs, falla):
+    """Solo las fichas de ese tipo de falla; «—» = sin tipo. Misma comparación que los botones de la página."""
+    if not falla:
+        return qs
+    if falla == '—':
+        return qs.filter(tipo_falla__isnull=True)
+    return qs.filter(tipo_falla_id__in=[t.pk for t in TipoFalla.objects.all() if t.nombre.strip() == falla])
+
+
+def _meta_con_falla(meta, falla, escapar=False):
+    """Copia de `meta` con la falla en el título y en el nombre del archivo."""
+    if not falla:
+        return meta
+    from django.utils.text import slugify
+    txt = 'Sin tipo' if falla == '—' else falla
+    return {**meta, 'titulo': f"{meta['titulo']} · {_e(txt) if escapar else txt}",
+            'archivo': f"{meta['archivo']}_{slugify(txt) or 'falla'}"}
+
+
+def _reporte_tipo_datos(tipo, falla=''):
     """(encabezados, filas, anchos_cm) del reporte de un tipo. Las filas son listas de texto plano."""
     regs = (MaintenanceRecord.objects.filter(tipo_equipo=tipo)
             .select_related('computadora', 'televisor', 'control_origen').order_by('id'))
@@ -1256,7 +1318,7 @@ def _reporte_tipo_datos(tipo):
     if tipo == 'computadora':
         # <--- hecho por claude code (13-nov-2026): mantenimiento de computadoras (falla, estado, solución y si tiene fotos)
         from django.db.models import Count as _Count
-        regs = list(regs.select_related('tipo_falla'))
+        regs = list(_filtrar_falla(regs, falla).select_related('tipo_falla'))
         nf = dict(MaintenanceRecord.objects.filter(pk__in=[r.pk for r in regs]).annotate(n=_Count('fotos')).values_list('pk', 'n'))
         enc = ['ID', 'Equipo', 'Modelo', 'Serie', 'Maestro', 'Grado', 'Fecha', 'Tipo de falla', 'Estado', 'Solución', 'Fotos']
         anchos = [3.0, 2.4, 2.4, 2.0, 2.6, 1.6, 1.7, 2.6, 1.8, 4.1, 1.3]   # suma 25.5 cm
@@ -1349,8 +1411,9 @@ def reporte_tipo_pdf(request, tipo):
                                     HRFlowable, Image as RLImage)
     from reportlab.lib.enums import TA_CENTER
     from django.utils import timezone as _tz
-    meta = _REPORTES_TIPO[tipo]
-    enc, filas, anchos = _reporte_tipo_datos(tipo)
+    falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
+    meta = _meta_con_falla(_REPORTES_TIPO[tipo], falla, escapar=True)
+    enc, filas, anchos = _reporte_tipo_datos(tipo, falla)
     COLOR = colors.HexColor(meta['color']); GRAY_LT = colors.HexColor("#eeeeee")
     st_title = ParagraphStyle("t", fontSize=15, leading=18, fontName="Helvetica-Bold", textColor=COLOR, spaceAfter=5)
     st_sub   = ParagraphStyle("s", fontSize=9, fontName="Helvetica", textColor=colors.gray)
@@ -1433,8 +1496,9 @@ def reporte_tipo_excel(request, tipo):
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
     from django.utils import timezone as _tz
-    meta = _REPORTES_TIPO[tipo]
-    enc, filas, anchos = _reporte_tipo_datos(tipo)
+    falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
+    meta = _meta_con_falla(_REPORTES_TIPO[tipo], falla)
+    enc, filas, anchos = _reporte_tipo_datos(tipo, falla)
     wb = Workbook(); ws = wb.active; ws.title = meta['archivo'][:31]
     ws.append([meta['titulo']]); ws.append([f"Asociación Nuevo Amanecer – TechCare · Generado el {_tz.now().strftime('%d/%m/%Y %H:%M')} · {len(filas)} registros"])
     ws.append([])
@@ -1480,7 +1544,8 @@ def control_fichas_pdf(request, tipo='control'):
                'computadora': ('fichas de mantenimiento de computadoras', 'fichas_mantenimiento_computadoras')}
     if tipo not in nombres:
         raise Http404
-    registros = (MaintenanceRecord.objects.filter(tipo_equipo=tipo)
+    falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
+    registros = (_filtrar_falla(MaintenanceRecord.objects.filter(tipo_equipo=tipo), falla)
                  .order_by('date', 'record_id'))
     if not registros:
         return HttpResponse(f'No hay {nombres[tipo][0]} registradas.' if tipo != 'control' else 'No hay controles de equipo registrados.', content_type='text/plain')
@@ -1500,7 +1565,8 @@ def control_fichas_pdf(request, tipo='control'):
         destino.close()
     buf.seek(0)
     resp = HttpResponse(buf.read(), content_type='application/pdf')
-    resp['Content-Disposition'] = f'inline; filename="{nombres[tipo][1]}.pdf"'
+    _arch = _meta_con_falla({'titulo': '', 'archivo': nombres[tipo][1]}, falla)['archivo']
+    resp['Content-Disposition'] = f'inline; filename="{_arch}.pdf"'
     return resp
 
 

@@ -21,14 +21,13 @@ NO_EDITABLES = {'DJANGO_SECRET_KEY'}         # decisión del usuario: NUNCA rota
 
 # Booleanos: unas se comparan con 'True' y otras con 'true' en settings.py → se respeta cada forma.
 BOOL_MAYUS = re.compile(r'_USE_(TLS|SSL)$')
-BOOL_MINUS = {'DJANGO_DEBUG', 'EMAILS_REALES', 'USE_SQLSERVER', 'USE_WHITENOISE', 'COOKIES_SECURE', 'INV_TEST2_MOSTRAR_TARJETA'}
+BOOL_MINUS = {'DJANGO_DEBUG', 'EMAILS_REALES', 'USE_SQLSERVER', 'USE_WHITENOISE', 'COOKIES_SECURE'}
 
 GRUPOS = [
     ('django',  'Django',                       'ti-brand-django', '#0c8599'),
     ('mysql',   'MySQL (base principal)',       'ti-database',     '#2563eb'),
     ('test2',   'SQL Server · sistema académico', 'ti-school',     '#7048e8'),
     ('zkbio',   'SQL Server · reloj marcador',  'ti-clock',        '#e8590c'),
-    ('inv',     'SQL Server · inventario (Test2)', 'ti-packages',  '#ae3ec9'),
     ('correo',  'Correo principal',             'ti-mail',         '#d63939'),
     ('enf',     'Correo de Enfermería',         'ti-heartbeat',    '#d6336c'),
     ('cbl',     'Correo Coordinación Bilingüe', 'ti-mail-star',    '#f59f00'),
@@ -50,7 +49,6 @@ _ETIQUETAS = {
     'TICKET_IMAGE_PATH': 'Ruta de imágenes de tickets (antigua)',
     'EMAILS_REALES': 'Enviar correos de verdad (true) o solo a la consola (false)',
     'RED_CRED_KEY': 'Clave propia para cifrar contraseñas de Red (si falta, se deriva de la clave maestra)',
-    'INV_TEST2_MOSTRAR_TARJETA': 'Mostrar la tarjeta de Inventario SQL en el hub de Contabilidad',
     'USE_SQLSERVER': 'Conectar a SQL Server (true/false)', 'USE_WHITENOISE': 'Servir estáticos con WhiteNoise (pruebas)',
 }
 _SUFIJOS = [('_PASSWORD', 'Contraseña'), ('_USER', 'Usuario'), ('_HOST', 'Servidor'), ('_PORT', 'Puerto'),
@@ -66,7 +64,6 @@ def grupo_de(k):
     if k.startswith('DB_'): return 'mysql'
     if k.startswith('MSSQL_ZKBIO'): return 'zkbio'
     if k.startswith('MSSQL_') or k == 'USE_SQLSERVER': return 'test2'
-    if k.startswith('INV_TEST2'): return 'inv'
     if k.startswith('EMAIL_ENF'): return 'enf'
     if k.startswith('EMAIL_COORD_BL'): return 'cbl'
     if k.startswith('EMAIL_COORD_COL'): return 'ccol'
@@ -299,10 +296,9 @@ def guardar(k, accion, v=None):
 PRUEBAS = {
     'default': ('db', 'MySQL'), 'padres_sqlserver': ('db', 'SQL Server Test2'),
     'academico_real': ('db', 'SQL Server AdmonANASQL'), 'zkbio_sqlserver': ('db', 'SQL Server reloj'),
-    'inventario_test2': ('db', 'SQL Server inventario'),
     'correo': ('smtp', 'EMAIL_'), 'enf': ('smtp', 'EMAIL_ENF_'), 'cbl': ('smtp', 'EMAIL_COORD_BL_'), 'ccol': ('smtp', 'EMAIL_COORD_COL_'),
 }
-PRUEBA_DE_GRUPO = {'mysql': 'default', 'test2': 'padres_sqlserver', 'zkbio': 'zkbio_sqlserver', 'inv': 'inventario_test2',
+PRUEBA_DE_GRUPO = {'mysql': 'default', 'test2': 'padres_sqlserver', 'zkbio': 'zkbio_sqlserver',
                    'correo': 'correo', 'enf': 'enf', 'cbl': 'cbl', 'ccol': 'ccol'}
 
 

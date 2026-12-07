@@ -37,3 +37,8 @@
 /* <--- hecho por claude code (19-nov-2026): sub-pestañas por empleado (consolidado + los 3 controles) */
 .hc-sub-tabs { gap: .25rem; flex-wrap: wrap; }
 .hc-sub-tabs .nav-link { padding: .3rem .75rem; font-size: .85rem; }
+/* <--- hecho por claude code (07-dic-2026): hoja «Cierre» */
+.hc-cierre td, .hc-cierre-ss td { text-align: center; font-variant-numeric: tabular-nums; }
+.hc-cierre-ss { max-width: 720px; }
+.hc-cierre-ss td.hc-neg, .hc-cierre-ss td.hc-yel.hc-neg { background: #fde2e2; color: #b42318; }
+.hc-cierre .hc-in::placeholder, .hc-cierre-ss .hc-in::placeholder { color: #6b7280; font-style: italic; }

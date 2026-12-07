@@ -7,26 +7,26 @@
 {% block back_button %}<a href="{% url 'red:dashboard' %}" class="btn btn-ghost-secondary"><i class="ti ti-arrow-left me-1"></i>Dashboard</a>{% endblock %}
 
 {% block content %}
-<div class="row row-cards">
+{# <--- hecho por claude code (26-nov-2026): solo tabla (antes tarjetas); el alta se hace en Registrar infraestructura #}
+<div class="card"><div class="table-responsive"><table class="table table-vcenter card-table">
+  <thead><tr><th>Código</th><th>Gabinete</th><th class="text-center">U</th><th class="text-center">Equipos</th><th>Ubicación</th><th>Edificio</th><th class="w-1"></th></tr></thead>
+  <tbody>
   {% for g in gabinetes %}
-  <div class="col-md-6 col-xl-4">
-    <a href="{% url 'red:rack_view' g.pk %}" class="card card-link h-100 text-decoration-none">
-      <div class="card-body d-flex align-items-center">
-        <span class="avatar me-3" style="background:#495057;color:#fff"><i class="ti ti-server-2"></i></span>
-        <div class="flex-fill">
-          <div class="fw-bold">{{ g.nombre }}</div>
-          <div class="text-muted small">{{ g.unidades_rack|default:42 }}U · {{ g.n_items }} equipo{{ g.n_items|pluralize }}{% if g.ubicacion %} · {{ g.ubicacion }}{% endif %}</div>
-        </div>
-        <i class="ti ti-chevron-right text-muted"></i>
-      </div>
-    </a>
-  </div>
+    <tr>
+      <td class="text-muted">{{ g.codigo }}</td>
+      <td class="fw-semibold"><a href="{% url 'red:rack_view' g.pk %}">{{ g.nombre }}</a></td>
+      <td class="text-center">{{ g.unidades_rack|default:42 }}</td>
+      <td class="text-center">{{ g.n_items }}</td>
+      <td>{{ g.ubicacion.nombre|default:"—" }}</td>
+      <td>{{ g.ubicacion.edificio.nombre|default:"—" }}</td>
+      <td class="text-end text-nowrap">
+        <a href="{% url 'red:rack_view' g.pk %}" class="btn btn-sm btn-ghost-secondary" title="Ver rack"><i class="ti ti-layout-list"></i></a>
+        {% if g.ubicacion %}<a href="{% url 'red:ubicacion_registro' %}?campus={{ g.ubicacion.edificio.campus_id }}&amp;edificio={{ g.ubicacion.edificio_id }}&amp;ubicacion={{ g.ubicacion_id }}&amp;gabinete={{ g.pk }}" class="btn btn-sm btn-ghost-secondary" title="Editar: switches, equipos y enlaces"><i class="ti ti-edit"></i></a>{% endif %}
+      </td>
+    </tr>
   {% empty %}
-  <div class="col-12"><div class="empty">
-    <div class="empty-title">No hay gabinetes</div>
-    <div class="empty-subtitle text-muted">Crea un gabinete en Ubicaciones para armar su rack.</div>
-    <div class="empty-action"><a href="{% url 'red:gabinete_nuevo' %}" class="btn btn-primary"><i class="ti ti-plus me-1"></i>Nuevo gabinete</a></div>
-  </div></div>
+    <tr><td colspan="7" class="text-center text-muted py-4">No hay gabinetes. Regístrelos en Infraestructura.</td></tr>
   {% endfor %}
-</div>
+  </tbody>
+</table></div></div>
 {% endblock %}

@@ -5,7 +5,7 @@ from simple_history.admin import SimpleHistoryAdmin
 
 from .models import (Comentario, Entrada, Entrega, FotoLimpiezaTanque, Insumo, LecturaBarril, LecturaVehiculo,
                      LimpiezaTanque, MantenimientoVehiculo, MantenimientoVehiculoTarea, Maquinaria, TareaMantVehiculo,
-                     TecnicoVehiculo, VehiculoMant)
+                     TecnicoVehiculo, VehiculoMant, ResponsableFirma)
 
 try:
     from unfold.admin import ModelAdmin as _UnfoldAdmin
@@ -32,6 +32,14 @@ class _SoloLectura(_SinBorrar):
 class InsumoAdmin(_SinBorrar, SimpleHistoryAdmin):
     list_display = ('nombre', 'clave', 'prefijo', 'categoria', 'presentacion', 'capacidad_envase', 'minimo_alerta', 'requiere_kilometraje', 'orden', 'activo')
     list_editable = ('capacidad_envase', 'minimo_alerta', 'orden', 'activo')
+
+
+# <--- hecho por claude code (02-dic-2026)
+@admin.register(ResponsableFirma)
+class ResponsableFirmaAdmin(_SinBorrar, SimpleHistoryAdmin):
+    list_display = ('nombre', 'activo', 'creado_por', 'creado')
+    list_editable = ('activo',)
+    search_fields = ('nombre',)
 
 
 @admin.register(Maquinaria)

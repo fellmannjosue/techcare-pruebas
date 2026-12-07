@@ -11,7 +11,18 @@ const CFG_MANTENIMIENTO_MODO = (function(){
 (function(){
   var sels = document.querySelectorAll('.mant-mod-sel');
   var st   = document.getElementById('mant-mod-status');
-  var csrf = (document.cookie.match(/csrftoken=([^;]+)/)||[])[1] || '';
+  var csrf = CFG_MANTENIMIENTO_MODO.csrf || (document.cookie.match(/csrftoken=([^;]+)/)||[])[1] || '';
+  // <--- hecho por claude code (01-dic-2026): nada se guarda hasta cargar el área y los usuarios reales (menu.js avisa con
+  // 'tc-mant-estado'); si no, un cambio justo al recargar dejaba el bloqueo aplicado a TODOS.
+  var generalActivo = false, previos = {};
+  function habilitar(si) {
+    sels.forEach(function(s){ s.disabled = !si; });
+    var b = document.getElementById('mant-mod-reset');
+    if (b) b.disabled = !si;
+  }
+  sels.forEach(function(s){ previos[s.dataset.key] = s.value; });
+  habilitar(false);
+  document.addEventListener('tc-mant-estado', function(e){ generalActivo = e.detail.activo; habilitar(true); });
   // <--- hecho por claude code: la audiencia (área + docentes) se guarda junto con los estados
   function usuariosSeleccionados(){
     return [].slice.call(document.querySelectorAll('.mant-chk:checked')).map(function(c){ return c.value; });
@@ -38,10 +49,12 @@ const CFG_MANTENIMIENTO_MODO = (function(){
       method:'POST', headers:{'X-CSRFToken':csrf,'Content-Type':'application/json'},
       body: JSON.stringify({modulos: payload, blocked_users: usuariosSeleccionados(), area: areaActual()})
     }).then(function(r){return r.json();}).then(function(d){
-      st.innerHTML = d.ok ? '<i class="ti ti-check me-1 text-green"></i>Guardado'
+      if (d.ok) sels.forEach(function(s){ previos[s.dataset.key] = s.value; });
+      else sels.forEach(function(s){ s.value = previos[s.dataset.key]; });
+      st.innerHTML = d.ok ? '<i class="ti ti-check me-1 text-green"></i>Guardado' + (d.audiencia_fija ? ' (área y usuarios sin cambios)' : '')
                           : '<i class="ti ti-alert-triangle me-1 text-danger"></i>Error';
       sels.forEach(pintar);
-    }).catch(function(){ st.innerHTML='<i class="ti ti-alert-triangle me-1 text-danger"></i>Error'; });
+    }).catch(function(){ sels.forEach(function(s){ s.value = previos[s.dataset.key]; pintar(s); }); st.innerHTML='<i class="ti ti-alert-triangle me-1 text-danger"></i>Error'; });
   }
   // <--- hecho por claude code: restaurar todo a "Normal" con confirmación
   var btnReset = document.getElementById('mant-mod-reset');
@@ -75,7 +88,7 @@ const CFG_MANTENIMIENTO_MODO = (function(){
     s.addEventListener('change', function(){
       // Si restringe un formulario y NO hay docentes seleccionados, avisar:
       // sin selección el bloqueo alcanza a TODA el área.
-      if (s.value !== 'normal' && usuariosSeleccionados().length === 0) {
+      if (!generalActivo && s.value !== 'normal' && usuariosSeleccionados().length === 0) {
         var area = areaActual();
         var n = document.querySelectorAll('.mant-chk').length;
         Swal.fire({
@@ -91,7 +104,7 @@ const CFG_MANTENIMIENTO_MODO = (function(){
           confirmButtonColor: '#f76707'
         }).then(function(r){
           if (r.isConfirmed) { guardar(); }
-          else { s.value = 'normal'; pintar(s); }   // revierte el cambio
+          else { s.value = previos[s.dataset.key]; pintar(s); }   // vuelve a lo que estaba guardado
         });
         return;
       }

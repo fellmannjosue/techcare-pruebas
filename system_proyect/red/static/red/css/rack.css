@@ -59,3 +59,9 @@ html.dark .ri-firewall { background: linear-gradient(#3a2a1e, #2e2016); }
 html.dark .ri-servidor { background: linear-gradient(#213024, #1a271c); }
 html.dark .ri-patch    { background: linear-gradient(#2b2540, #221d33); }
 html.dark .rack-ruler .ru { color: #6b7480; }
+
+/* <--- hecho por claude code (26-nov-2026): equipos encima de una bandeja */
+.ri.ri-sobre { z-index: 3; font-size: .64rem; padding: 0 5px; gap: 4px; border-left-width: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.ri.ri-sobre .ti { font-size: 12px; }
+.ri.ri-sobre .ri-u { display: none; }
+.ri-bandeja.ri-con-carga .ri-name, .ri-bandeja.ri-con-carga .ri-u { visibility: hidden; }

@@ -61,20 +61,29 @@
   }
 
   // Recordar el tab activo entre recargas
-  // (también en Cálculo Compensatorio, que ahora incluye estos 4 tabs)
+  // <--- hecho por claude code (02-dic-2026): en Cálculo Compensatorio los tabs 1·2·3·4 y la hoja (beta) viven dentro de
+  // «Control de adeudados compensatorio» (#adeudados-tabs): se recuerda la pestaña de arriba y la sub-pestaña por separado
   try {
-    var lista = document.getElementById('pruebas-tabs') || document.getElementById('comp-tabs');
-    if (lista) {
-      var clave = 'tc-tab-' + lista.id;
-      var activo = localStorage.getItem(clave);
-      // En Pruebas ningún panel viene activo del servidor: si no hay tab guardado, abrir el primero
-      if (!activo && lista.id === 'pruebas-tabs') activo = '#ptab-vac';
-      if (activo && !lista.querySelector('[data-bs-target="' + activo + '"]')) activo = (lista.id === 'pruebas-tabs') ? '#ptab-vac' : null;
+    var porDefecto = { 'pruebas-tabs': '#ptab-vac', 'adeudados-tabs': '#ptab-vac' };
+    var sub = document.getElementById('adeudados-tabs');
+    // Enlaces viejos con #ptab-… o #tab-hoja: abrir «Control de adeudados» y esa sub-pestaña
+    if (sub && location.hash && sub.querySelector('[data-bs-target="' + location.hash + '"]')) {
+      try { localStorage.setItem('tc-tab-adeudados-tabs', location.hash); localStorage.setItem('tc-tab-comp-tabs', '#tab-adeudados'); } catch (e2) {}
+      history.replaceState(null, '', '#tab-adeudados');
+    }
+    ['pruebas-tabs', 'adeudados-tabs', 'comp-tabs'].forEach(function (id) {
+      var lista = document.getElementById(id);
+      if (!lista) return;
+      var clave = 'tc-tab-' + id, activo = null;
+      try { activo = localStorage.getItem(clave); } catch (e3) {}
+      if (activo && !lista.querySelector('[data-bs-target="' + activo + '"]')) activo = null;
+      // Los paneles de estos tabs no vienen activos del servidor: sin tab guardado, abrir el primero
+      if (!activo) activo = porDefecto[id] || null;
       if (activo) { var b = lista.querySelector('[data-bs-target="' + activo + '"]'); if (b && window.bootstrap) new bootstrap.Tab(b).show(); }
       lista.querySelectorAll('[data-bs-target]').forEach(function (b) {
-        b.addEventListener('shown.bs.tab', function () { localStorage.setItem(clave, b.dataset.bsTarget); });
+        b.addEventListener('shown.bs.tab', function () { try { localStorage.setItem(clave, b.dataset.bsTarget); } catch (e4) {} });
       });
-    }
+    });
   } catch (e) {}
 })();
 

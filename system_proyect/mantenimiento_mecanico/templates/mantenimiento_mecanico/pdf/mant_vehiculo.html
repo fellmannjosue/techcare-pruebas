@@ -2,6 +2,8 @@
 <html lang="es"><head><meta charset="utf-8"><title>Mantenimiento {{ v.nombre }}</title>
 <link rel="stylesheet" href="{% static 'mantenimiento_mecanico/css/pdf.css' %}"></head>
 <body class="ficha">
+{# <--- hecho por claude code (07-dic-2026): el pie va ANTES del contenido para que salga en el margen de TODAS las páginas #}
+<div class="pie">Registrado por {{ m.Usuario|default:"—" }} el {{ m.FchaReg|date:"d/m/Y H:i" }} · Sistema de mantenimiento (Test2) · TechCare</div>
 {% with titulo="Mantenimiento de vehículo" derecha="<b>Nº "|add:num|add:"</b>" modulo="Mantenimiento Mecánico · Mantenimiento de vehículos" %}{% include 'mantenimiento_mecanico/pdf/_cabecera.html' %}{% endwith %}
 <table class="datos">
   <tr><th>Vehículo</th><td>{{ v.nombre }}</td><th>Placa</th><td>{{ v.Placa|default:"—" }}</td></tr>
@@ -21,5 +23,4 @@
   <div class="firma"><div class="linea"></div><div class="nom">{{ m.persona|default:"—" }}</div><div class="cargo">Realizó</div></div>
   <div class="firma"><div class="linea"></div><div class="nom">{{ auditora.0 }}</div><div class="cargo">Revisó · {{ auditora.1 }}</div></div>
 </div>
-<div class="pie">Registrado por {{ m.Usuario|default:"—" }} el {{ m.FchaReg|date:"d/m/Y H:i" }} · Sistema de mantenimiento (Test2) · TechCare</div>
 </body></html>

@@ -6,7 +6,7 @@
 
 {% block extra_head %}
   <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet"/>
-  <link rel="stylesheet" href="{% static 'reloj/css/permiso_reporte.css' %}">
+  <link rel="stylesheet" href="{% static 'reloj/css/permiso_reporte.css' %}?v=2">
 {% endblock %}
 
 {% block page_actions %}
@@ -708,7 +708,7 @@
 <script src="{% static 'reloj/js/permiso_ausentes.js' %}?v=2"></script>
 <script src="{% static 'reloj/js/permiso_marcas.js' %}?v=3"></script>
 <script src="{% static 'reloj/js/permiso_comentario.js' %}?v=1"></script>
-<script src="{% static 'reloj/js/permiso_reporte.js' %}?v=8"></script>{# <--- hecho por claude code (seguridad 05-nov-2026): v8 escapa la razón en el historial de permisos #}
+<script src="{% static 'reloj/js/permiso_reporte.js' %}?v=9"></script>{# <--- hecho por claude code (seguridad 05-nov-2026): v8 escapa la razón en el historial de permisos #}
 
 {# ── Ajuste del receso (solo superuser): seleccionar marcas reales del día ── #}
 {% if request.user.is_superuser %}

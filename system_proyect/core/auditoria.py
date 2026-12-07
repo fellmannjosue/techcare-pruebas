@@ -129,6 +129,11 @@ class AuditoriaMiddleware:
             return self.get_response(request)
 
         ruta = request.path
+        # <--- hecho por claude code (03-dic-2026): «Volver a mi cuenta» de un superusuario que entró como el auditor
+        if ruta == '/accounts/iniciar-como/volver/' and request.method == 'POST':
+            from accounts.suplantar import SESION_SUPER
+            if request.session.get(SESION_SUPER):
+                return self.get_response(request)
         if any(ruta.startswith(p) for p in PROHIBIDAS):
             return _bloqueo(request, 'zona_prohibida')
 

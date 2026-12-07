@@ -53,7 +53,7 @@ def dashboard_callback(request, context):
     total_actions = LogEntry.objects.count()
     today_actions = LogEntry.objects.filter(action_time__date=date.today()).count()
 
-    accesos_recientes = RegistroAcceso.objects.select_related('usuario')[:10]
+    accesos_recientes = RegistroAcceso.objects.reales().select_related('usuario')[:10]
     context.update(_indicadores())   # <--- hecho por claude code (16-oct-2026): inicio práctico del panel admin
 
     context.update({
@@ -171,7 +171,7 @@ def _indicadores():
     return {
         'k_tickets': _seguro(_kpi_tickets, {}), 'k_prestamos': _seguro(_kpi_prestamos, {}),
         'k_agendas': _seguro(_kpi_agendas, {}), 'k_moodle': _seguro(_kpi_moodle, {}),
-        'k_accesos_hoy': _seguro(lambda: RegistroAcceso.objects.filter(fecha_hora__date=date.today()).count(), 0),
+        'k_accesos_hoy': _seguro(lambda: RegistroAcceso.objects.reales().filter(fecha_hora__date=date.today()).count(), 0),
         'ultimos_cambios': _seguro(_ultimos_cambios, []), 'programas_admin': programas,
         'url_tickets': _seguro(lambda: reverse('admin:tickets_ticket_changelist'), '#'),
         'url_prestamos': _seguro(lambda: reverse('admin:mantenimiento_maintenancerecord_changelist') + '?tipo_equipo__exact=prestamo', '#'),

@@ -1,9 +1,9 @@
-{% load static %}
+{% load static l10n %}
 {# <--- hecho por claude code (16-nov-2026): Fase 1 · tab «Cálculo compensatorio año» con una sub-pestaña por empleado (formato del Excel del usuario) #}
 <div class="tab-pane fade" id="tab-hoja">
-  <link rel="stylesheet" href="{% static 'reloj/css/hoja_compensatorio.css' %}?v=5">
+  <link rel="stylesheet" href="{% static 'reloj/css/hoja_compensatorio.css' %}?v=6">
   <div id="hoja-config" hidden data-url="{% url 'reloj_compensatorio_hoja_save' %}" data-csrf="{{ csrf_token }}"
-       data-anio="{{ hoja_anio }}" data-edit="{{ can_edit_extra|yesno:'1,0' }}"></div>
+       data-anio="{{ hoja_anio }}" data-edit="{{ can_edit_extra|yesno:'1,0' }}" data-factor="8.8"></div>{# <--- hecho por claude code (07-dic-2026): horas por día del Excel 2026 #}
 
   <ul class="nav nav-tabs hc-emp-tabs mb-3" role="tablist">
     {% for h in hojas %}
@@ -17,12 +17,12 @@
     {# <--- hecho por claude code (19-nov-2026): por empleado, 1) el consolidado (esta hoja) y 2-4) su fila de cada control de Pruebas #}
     <ul class="nav nav-pills hc-sub-tabs mb-3" role="tablist">
       <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#hs-cons-{{ h.emp_code }}" type="button"><i class="ti ti-table me-1"></i>Consolidado</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#hs-vac-{{ h.emp_code }}" type="button"><i class="ti ti-beach me-1"></i>Días a compensar</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#hs-deuda-{{ h.emp_code }}" type="button"><i class="ti ti-clock-hour-4 me-1"></i>Control de compensatorio {{ hoja_anio }}</button></li>
-      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#hs-perm-{{ h.emp_code }}" type="button"><i class="ti ti-license me-1"></i>Control 3 días {{ hoja_anio }}</button></li>
+      <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#hs-det-{{ h.emp_code }}" type="button"><i class="ti ti-clock-hour-4 me-1"></i>Detalle horas trabajadas {{ hoja_anio }}</button></li>{# <--- hecho por claude code (07-dic-2026): reemplaza Días a compensar / Control de compensatorio / Control 3 días (pedido del usuario) #}
     </ul>
     <div class="tab-content">
     <div class="tab-pane fade show active" id="hs-cons-{{ h.emp_code }}">
+    {# <--- hecho por claude code (07-dic-2026): el Consolidado quedó igual al Cierre (pedido del usuario); la tabla vieja y «Extra 3 días» quedan ocultas solo para que sigan sus cálculos y su guardado #}
+    <div hidden>
     <div class="hc-scroll">
     <table class="hc-tabla hc-principal">
       <thead>
@@ -40,10 +40,10 @@
       </thead>
       <tbody>
         <tr>
-          <td><input type="date" class="hc-in" data-k="fecha_ingreso" min="2000-01-01" max="2100-12-31" value="{{ h.v.fecha_ingreso }}"></td>
+          <td></td>
           <td><input type="date" class="hc-in" data-k="fecha_corte" min="2000-01-01" max="2100-12-31" value="{{ h.v.fecha_corte }}"></td>
           <td class="hc-auto" title="Automático: 1 año = 10 · 2 = 12 · 3 = 15 · 4 o más = 20"><span class="hc-derecho">{{ h.derecho }}</span></td>
-          <td><input class="hc-in hc-num" data-k="deuda" value="{{ h.v.deuda }}"></td>
+          <td></td>
           <td class="hc-yel" title="Fórmula: Derecho a días − Deuda de vacación"><input class="hc-in hc-num hc-calc" data-k="saldo_ant" readonly tabindex="-1" value="{{ h.v.saldo_ant }}"></td>
           <td class="hc-permiso" title="Suma de los días elegidos del detalle">{# <--- hecho por claude code (16-nov-2026): selección múltiple del detalle; suma los días elegidos #}
             <div class="dropdown">
@@ -56,13 +56,51 @@
           <td class="hc-yel" title="Fórmula: Saldo de vacación − Permiso a cuenta a vacación"><input class="hc-in hc-num hc-calc" data-k="saldo_act" readonly tabindex="-1" value="{{ h.v.saldo_act }}"></td>
           <td title="Fórmula: suma de los días del detalle (cierre ANA)"><input class="hc-in hc-num hc-calc" data-k="dias_necesita" readonly tabindex="-1" value="{{ h.v.dias_necesita }}"></td>
           <td class="hc-yel" title="Fórmula: Días que necesita − Saldo vacación"><input class="hc-in hc-num hc-calc" data-k="dias_compensar" readonly tabindex="-1" value="{{ h.v.dias_compensar }}"></td>
-          <td class="hc-yel" title="Fórmula: Días que debe compensar × 8"><input class="hc-in hc-num hc-calc" data-k="horas_compensar" readonly tabindex="-1" value="{{ h.v.horas_compensar }}"></td>
+          <td class="hc-yel" title="Fórmula: Días que debe compensar × 8.8"><input class="hc-in hc-num hc-calc" data-k="horas_compensar" readonly tabindex="-1" value="{{ h.v.horas_compensar }}"></td>
           <td title="Viene de «Horas trabajadas» (Reloj → Pruebas → Control de deudas)"><input class="hc-in hc-num hc-calc" data-k="horas_compensada" readonly tabindex="-1" value="{{ h.v.horas_compensada }}"></td>
           <td title="Igual al Saldo disponible de compensado (Extra 3 días); 0 si no tiene el derecho"><input class="hc-in hc-num hc-calc" data-k="disponible_extra" readonly tabindex="-1" value="{{ h.v.disponible_extra }}"></td>
           <td class="hc-yel" title="Fórmula: Horas compensada + Disponible extra"><input class="hc-in hc-num hc-calc" data-k="total_trabajado" readonly tabindex="-1" value="{{ h.v.total_trabajado }}"></td>
           <td class="hc-yel" title="Fórmula: Total trabajado − Horas a compensar"><input class="hc-in hc-num hc-calc" data-k="saldo_final" readonly tabindex="-1" value="{{ h.v.saldo_final }}"></td>
         </tr>
       </tbody>
+    </table>
+    </div>
+    </div>
+    <div class="hc-scroll">
+    <table class="hc-tabla hc-cierre">
+      <thead>
+        <tr><th colspan="11" class="hc-nombre">{{ h.nombre }}</th></tr>
+        <tr>
+          <th>Fecha de ingreso</th><th>Fecha de corte</th><th>Derecho a días</th><th>Deuda de vacación {{ hoja_anio|add:"-1" }}</th>
+          <th>Saldo de vacación</th><th>Días que necesita</th><th>Días que debe compensar</th><th>Horas a compensar</th>
+          <th>Tiempo realizado</th><th>Saldo final disponible en horas</th><th>Saldo final disponible en días</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><input type="date" class="hc-in" data-k="fecha_ingreso" min="2000-01-01" max="2100-12-31" value="{{ h.v.fecha_ingreso }}"></td>
+          <td><input type="date" class="hc-in" data-k="cierre_corte" min="2000-01-01" max="2100-12-31" value="{{ h.v.cierre_corte }}"></td>
+          <td class="hc-auto" title="Automático con la fecha de corte del cierre: 1 año = 10 · 2 = 12 · 3 = 15 · 4 o más = 20"><span class="hc-c-derecho">{{ h.cierre_derecho }}</span></td>
+          <td><input class="hc-in hc-num" data-k="deuda" value="{{ h.v.deuda }}"></td>
+          <td class="hc-yel" title="Fórmula: Derecho a días − Deuda de vacación"><span class="hc-c-saldo"></span></td>
+          <td class="hc-auto" title="Suma de los días del detalle (cierre ANA) del Consolidado"><span class="hc-c-necesita"></span></td>
+          <td class="hc-yel" title="Fórmula: Días que necesita − Saldo de vacación"><span class="hc-c-dias"></span></td>
+          <td class="hc-yel" title="Fórmula: Días que debe compensar × 8.8"><span class="hc-c-horas"></span></td>
+          <td title="Automático: «= Total trabajado» del Detalle horas trabajadas (marcas + tiempo extra − permisos − receso). Escriba un valor para corregirlo; vacío = automático"><input class="hc-in hc-num" data-k="cierre_realizado" data-auto="{{ h.cierre_total|default_if_none:''|unlocalize }}" value="{{ h.v.cierre_realizado }}"></td>
+          <td class="hc-yel" title="Fórmula: Tiempo realizado − Horas a compensar"><span class="hc-c-saldo-h"></span></td>
+          <td class="hc-yel" title="Fórmula: Saldo en horas ÷ 8.8"><span class="hc-c-saldo-d"></span></td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="hc-scroll mt-3">
+    <table class="hc-tabla hc-cierre-ss">
+      <thead><tr><th>Se aplica para Semana Santa {{ hoja_anio|add:"1" }} (días)</th><th>Saldo disponible para tomar {{ hoja_anio }} (días)</th><th>Equivale a</th></tr></thead>
+      <tbody><tr>
+        <td title="Por defecto: los días de «Semana santa» del detalle, sin pasar del saldo. Escriba un valor para cambiarlo; vacío = automático"><input class="hc-in hc-num" data-k="cierre_ss" value="{{ h.v.cierre_ss }}"></td>
+        <td class="hc-yel" title="Fórmula: Saldo final en días − Semana Santa"><span class="hc-c-disp"></span></td>
+        <td class="hc-auto"><span class="hc-c-texto"></span></td>
+      </tr></tbody>
     </table>
     </div>
 
@@ -78,7 +116,7 @@
           <tr class="hc-det-fila">
             <td><input class="hc-in hc-txt" data-d="concepto" value="{{ f.concepto }}"></td>
             <td><input class="hc-in hc-num" data-d="dias" value="{{ f.dias }}"></td>
-            <td title="Fórmula: días × 8"><input class="hc-in hc-num hc-calc" data-d="horas" readonly tabindex="-1" value="{{ f.horas }}"></td>
+            <td title="Fórmula: días × 8.8"><input class="hc-in hc-num hc-calc" data-d="horas" readonly tabindex="-1" value="{{ f.horas }}"></td>
           </tr>
           {% endfor %}
         </tbody>
@@ -88,6 +126,7 @@
       </table>
       </div>
 
+      <div hidden>
       <div class="hc-scroll">
       <table class="hc-tabla hc-extra{% if h.v.tiene_3dias != "1" %} hc-off{% endif %}">
         <thead>
@@ -105,12 +144,11 @@
         </tbody>
       </table>
       </div>
+      </div>
     </div>
     <div class="hc-estado text-muted small mt-2"></div>
     </div>
-    <div class="tab-pane fade" id="hs-vac-{{ h.emp_code }}"><div class="hc-ind" data-src="ptab-vac" data-emp="{{ h.emp_code }}"></div></div>
-    <div class="tab-pane fade" id="hs-deuda-{{ h.emp_code }}"><div class="hc-ind" data-src="ptab-deuda" data-emp="{{ h.emp_code }}"></div></div>
-    <div class="tab-pane fade" id="hs-perm-{{ h.emp_code }}"><div class="hc-ind" data-src="ptab-permisos" data-emp="{{ h.emp_code }}"></div></div>
+    <div class="tab-pane fade" id="hs-det-{{ h.emp_code }}"><div class="hc-ind" data-src="ptab-detalle" data-emp="{{ h.emp_code }}"></div></div>
     </div>
   </div>
   {% empty %}

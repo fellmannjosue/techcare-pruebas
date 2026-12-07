@@ -190,7 +190,8 @@
   if (msBorrar) msBorrar.addEventListener('click', function () {
     var mIds = Object.keys(SEL), lIds = Object.keys(SELL);
     if (!mIds.length && !lIds.length) { alert('Selecciona marcadores o líneas.'); return; }
-    if (!confirm('¿Eliminar ' + (mIds.length + lIds.length) + ' elemento(s)?')) return;
+    TC_RED_CONFIRMAR('¿Eliminar ' + (mIds.length + lIds.length) + ' elemento(s) del plano?', { ok: 'Sí, eliminar' }).then(function (si) {
+    if (!si) return;
     var proms = [];
     mIds.forEach(function (id) {
       proms.push(post(URL_DEL.replace('/0/', '/' + id + '/'), {}).then(function () {
@@ -202,6 +203,7 @@
       proms.push(post(URL_LDEL.replace('/0/', '/' + id + '/'), {}).then(function () { quitarLinea(l); }));
     });
     Promise.all(proms).then(function () { limpiarSel(); });
+    });   // <--- (27-nov-2026) fin de la confirmación en la página
   });
 
   // ── Render de un marcador ──
@@ -374,8 +376,11 @@
       });
   });
   if (lneDel) lneDel.addEventListener('click', function () {
-    if (!lnSel) return; if (!confirm('¿Eliminar esta línea?')) return; var l = lnSel;
-    post(URL_LDEL.replace('/0/', '/' + l.id + '/'), {}).then(function () { lnGuardado = true; quitarLinea(l); cerrarLineaEditor(); });
+    if (!lnSel) return; var l = lnSel;
+    TC_RED_CONFIRMAR('¿Eliminar esta línea del plano?', { ok: 'Sí, eliminar' }).then(function (si) {   // <--- (27-nov-2026)
+      if (!si) return;
+      post(URL_LDEL.replace('/0/', '/' + l.id + '/'), {}).then(function () { lnGuardado = true; quitarLinea(l); cerrarLineaEditor(); });
+    });
   });
 
   // ── Panel flotante de edición (no es un modal; deja ver el plano) ──
@@ -431,10 +436,13 @@
   });
   if (eDel) eDel.addEventListener('click', function () {
     if (!editId) return;
-    if (!confirm('¿Eliminar este marcador?')) return;
-    post(URL_DEL.replace('/0/', '/' + editId + '/'), {}).then(function () {
-      guardado = true; borrarLineasDe(editId);
-      if (editEl) editEl.remove(); delete MARK[editId]; cerrarPanel();
+    var id = editId, el = editEl;
+    TC_RED_CONFIRMAR('¿Eliminar este marcador del plano?', { ok: 'Sí, eliminar' }).then(function (si) {   // <--- (27-nov-2026)
+      if (!si) return;
+      post(URL_DEL.replace('/0/', '/' + id + '/'), {}).then(function () {
+        guardado = true; borrarLineasDe(id);
+        if (el) el.remove(); delete MARK[id]; cerrarPanel();
+      });
     });
   });
   if (eOpen) eOpen.addEventListener('click', function () {

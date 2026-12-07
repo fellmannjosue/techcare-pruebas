@@ -113,12 +113,54 @@
 </div>
 
 {# ── Tabla de accesos recientes ── #}
-<div class="card">
+<div class="card" id="accesos">
   <div class="card-header">
     <h3 class="card-title"><i class="ti ti-history me-2 text-muted"></i>Accesos recientes</h3>
     <div class="card-options">
-      <span class="badge bg-blue-lt text-blue">Últimos 50</span>
+      <span class="badge bg-blue-lt text-blue">{% if filtro_activo %}Hasta {{ limite_accesos }} registros{% else %}Últimos 50{% endif %}</span>
     </div>
+  </div>
+  {# <--- hecho por claude code (23-nov-2026): filtro por usuario y fechas con el conteo de entradas #}
+  <div class="card-body border-bottom">
+    <form method="get" action="#accesos" class="row g-2 align-items-end">
+      <div class="col-12 col-md-5">
+        <label class="form-label" for="f-usuario">Usuario</label>
+        <select class="form-select" id="f-usuario" name="usuario">
+          <option value="">Todos los usuarios</option>
+          {% for u in usuarios_acceso %}
+          <option value="{{ u.username }}"{% if u.username == f_usuario %} selected{% endif %}>{{ u.username }} ({{ u.total }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="f-desde">Desde</label>
+        <input type="date" class="form-control" id="f-desde" name="desde" value="{{ f_desde }}">
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="f-hasta">Hasta</label>
+        <input type="date" class="form-control" id="f-hasta" name="hasta" value="{{ f_hasta }}">
+      </div>
+      <div class="col-12 col-md-3 d-flex gap-2">
+        <button type="submit" class="btn btn-primary flex-fill"><i class="ti ti-filter me-1"></i>Filtrar</button>
+        <a href="?usuario=auditoria@ana-hn.org#accesos" class="btn btn-outline-secondary flex-fill">Auditoría</a>
+        {% if filtro_activo %}<a href="{% url 'settings_actividad' %}#accesos" class="btn btn-ghost-secondary" title="Quitar filtro" aria-label="Quitar filtro"><i class="ti ti-x"></i></a>{% endif %}
+      </div>
+      <div class="col-12">
+        <label class="form-check form-check-inline mb-0">
+          <input class="form-check-input" type="checkbox" name="pruebas" value="1"{% if ver_pruebas %} checked{% endif %}>
+          <span class="form-check-label small text-muted">Mostrar accesos de pruebas internas ({{ pruebas_n }}) · sin navegador o desde el propio servidor; nunca cuentan en totales ni gráficas</span>
+        </label>
+      </div>
+    </form>
+    {% if resumen_accesos %}
+    <div class="row g-3 mt-2">
+      <div class="col-6 col-md"><div class="text-muted small">Veces que entró</div><div class="fs-2 fw-bold">{{ resumen_accesos.total }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Días distintos</div><div class="fs-2 fw-bold">{{ resumen_accesos.dias }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Primera entrada</div><div class="fw-semibold">{{ resumen_accesos.primera|date:"d/m/Y H:i"|default:"—" }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Última entrada</div><div class="fw-semibold">{{ resumen_accesos.ultima|date:"d/m/Y H:i"|default:"—" }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">IP distintas</div><div class="fw-semibold">{{ resumen_accesos.ips }}</div></div>
+    </div>
+    {% endif %}
   </div>
   <div class="card-body p-0">
     <div class="table-responsive">
@@ -127,7 +169,9 @@
           <tr>
             <th>Usuario</th>
             <th>IP</th>
-            <th>Fecha y hora</th>
+            <th>Entrada</th>
+            <th>Salida</th>
+            <th>Duración</th>
             <th>Navegador / Agente</th>
           </tr>
         </thead>
@@ -135,7 +179,7 @@
           {% for a in accesos_recientes %}
           <tr>
             <td>
-              <div class="fw-semibold small">{{ a.username }}</div>
+              <div class="fw-semibold small">{{ a.username }}{% if a.es_prueba %} <span class="badge bg-secondary-lt text-secondary">prueba</span>{% endif %}</div>
               {% if a.usuario %}
                 <div class="text-muted" style="font-size:.75rem;">{{ a.usuario.get_full_name }}</div>
               {% endif %}
@@ -146,6 +190,17 @@
             <td class="text-nowrap">
               <span class="small">{{ a.fecha_hora|date:"d/m/Y H:i:s" }}</span>
             </td>
+            {# <--- hecho por claude code (24-nov-2026): salida y duración de la sesión #}
+            <td class="text-nowrap">
+              {% if a.salida %}
+                <span class="small">{{ a.salida|date:"H:i:s" }}</span>
+                {% if a.cierre == 'inactividad' %}<span class="badge bg-orange-lt text-orange">inactividad</span>{% else %}<span class="badge bg-green-lt text-green">cerró</span>{% endif %}
+              {% elif a.ultima_actividad %}
+                <span class="small text-muted" title="No cerró sesión: hora de su última actividad registrada">~{{ a.ultima_actividad|date:"H:i" }}</span>
+                <span class="badge bg-secondary-lt text-secondary">sin cerrar</span>
+              {% else %}<span class="text-muted small">—</span>{% endif %}
+            </td>
+            <td class="text-nowrap small">{% if a.duracion_txt %}{% if not a.salida %}~{% endif %}{{ a.duracion_txt }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
             <td>
               <span class="text-muted small" style="max-width:240px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
                     title="{{ a.agente }}">
@@ -155,11 +210,50 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="4" class="text-center text-muted py-5">
+            <td colspan="6" class="text-center text-muted py-5">
               <i class="ti ti-history-off fs-2 d-block mb-2 opacity-50"></i>
               Sin registros de acceso todavía.
             </td>
           </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{# <--- hecho por claude code (24-nov-2026): intentos de acceso fallidos (mismos filtros de usuario y fechas) #}
+<div class="card mt-4" id="fallidos">
+  <div class="card-header">
+    <h3 class="card-title"><i class="ti ti-shield-x me-2 text-red"></i>Intentos de acceso fallidos</h3>
+    <div class="card-options">
+      <span class="badge bg-red-lt text-red">{% if filtro_activo %}Según el filtro de arriba{% else %}Últimos {{ limite_accesos }}{% endif %}</span>
+    </div>
+  </div>
+  <div class="card-body border-bottom">
+    <div class="row g-3">
+      <div class="col-6 col-md"><div class="text-muted small">Últimas 24 h</div><div class="fs-2 fw-bold">{{ resumen_fallidos.ult_24h }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Total{% if filtro_activo %} (filtro){% endif %}</div><div class="fs-2 fw-bold">{{ resumen_fallidos.total }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">IP distintas</div><div class="fw-semibold">{{ resumen_fallidos.ips }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Usuarios distintos</div><div class="fw-semibold">{{ resumen_fallidos.usuarios }}</div></div>
+      <div class="col-6 col-md"><div class="text-muted small">Con usuario que no existe</div><div class="fw-semibold">{{ resumen_fallidos.inexistentes }}</div></div>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-vcenter table-hover card-table">
+        <thead><tr><th>Usuario escrito</th><th>Motivo</th><th>IP</th><th>Fecha y hora</th><th>Navegador / Agente</th></tr></thead>
+        <tbody>
+          {% for f in fallidos %}
+          <tr>
+            <td><div class="fw-semibold small">{{ f.username|default:"(vacío)" }}</div>{% if f.usuario %}<div class="text-muted small">{{ f.usuario.get_full_name }}</div>{% endif %}</td>
+            <td>{% if f.motivo == 'clave' or f.motivo == 'usuario' %}<span class="badge bg-red-lt text-red">{{ f.get_motivo_display }}</span>{% elif f.motivo == 'sin_rol' or f.motivo == 'inactivo' %}<span class="badge bg-orange-lt text-orange">{{ f.get_motivo_display }}</span>{% else %}<span class="badge bg-purple-lt text-purple">{{ f.get_motivo_display }}</span>{% endif %}</td>
+            <td><span class="badge bg-azure-lt text-azure font-monospace">{{ f.ip|default:"—" }}</span></td>
+            <td class="text-nowrap"><span class="small">{{ f.fecha_hora|date:"d/m/Y H:i:s" }}</span></td>
+            <td><span class="text-muted small" title="{{ f.agente }}">{{ f.agente|truncatechars:60 }}</span></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="text-center text-muted py-5"><i class="ti ti-shield-check fs-2 d-block mb-2 opacity-50"></i>Sin intentos fallidos registrados.</td></tr>
           {% endfor %}
         </tbody>
       </table>

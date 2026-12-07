@@ -103,3 +103,11 @@ body {
 }
 .countdown-num  { font-size: 28px; font-weight: 700; line-height: 1; }
 .countdown-lbl  { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; opacity: .8; margin-top: 2px; }
+
+/* <--- hecho por claude code (01-dic-2026): cuatro cajas (días) que también caben en el celular */
+.countdown-box[hidden] { display: none; }
+@media (max-width: 420px) {
+  .countdown-grid { gap: 6px; }
+  .countdown-box { padding: 8px; min-width: 52px; }
+  .countdown-num { font-size: 22px; }
+}

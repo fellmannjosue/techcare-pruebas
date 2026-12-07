@@ -21,6 +21,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // ---------- Modal de búsqueda de correos institucionales ----------
   const btnBuscarCorreo = document.getElementById("btnBuscarCorreo");
+  if (!btnBuscarCorreo) return;   // <--- hecho por claude code (04-dic-2026): registro sin sesión: no hay buscador de correos
   const modal = new bootstrap.Modal(
     document.getElementById("modalBuscarCorreo")
   );

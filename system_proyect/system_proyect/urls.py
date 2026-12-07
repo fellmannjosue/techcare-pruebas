@@ -61,7 +61,6 @@ urlpatterns = [
     path('moodle-upload/', include(('moodle_upload.urls', 'moodle_upload'), namespace='moodle_upload')),   # <--- hecho por claude code (15-oct-2026)
     # <--- hecho por claude code: Gestión de Desarrollo (requerimientos y proyectos)
     path('desarrollo/', include(('desarrollo.urls', 'desarrollo'), namespace='desarrollo')),
-    path('contabilidad/', include(('contabilidad.urls', 'contabilidad'), namespace='contabilidad')),
     path('red/', include(('red.urls', 'red'), namespace='red')),  # <--- hecho por claude code: ANA Network Manager
     # ──────────────────────────────────────────────────────────────────────────
     # 8) Módulo de reloj

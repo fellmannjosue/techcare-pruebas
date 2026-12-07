@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from . import services
-from .models import Comentario, Entrada, Entrega, FotoLimpiezaTanque, Insumo, LecturaBarril, LimpiezaTanque, Maquinaria, FIRMA_AUDITORA, GRUPO_ACCESO, GRUPO_LECTURA, LITROS_POR_GALON
+from .models import Comentario, Entrada, Entrega, FotoLimpiezaTanque, Insumo, LecturaBarril, LimpiezaTanque, Maquinaria, ResponsableFirma, FIRMA_AUDITORA, RESPONSABLE_FIJO, GRUPO_ACCESO, GRUPO_LECTURA, LITROS_POR_GALON
 
 MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio',
          'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -204,13 +204,15 @@ def pagina(request, clave):
             'id': e.pk, 'fecha': e.fecha.isoformat(), 'hora': e.hora.strftime('%H:%M') if e.hora else '',
             'maquinaria': e.maquinaria_id or '', 'vehiculo': e.vehiculo_id or '', 'kilometraje': e.kilometraje or '',
             'galones': str(e.galones), 'persona': e.persona, 'observaciones': e.observaciones, 'codigo': e.codigo,
+            'firma_responsable': e.firma_responsable,   # <--- hecho por claude code (02-dic-2026): al editar se conserva
             'comentarios': [{'autor': (c.autor.get_full_name() or c.autor.username) if c.autor else '—',
                              'fecha': c.creado.strftime('%d/%m/%Y %H:%M'), 'texto': c.texto} for c in e.comentarios.all()],
         } for e in entregas],
         'puede_editar': puede_editar(request.user),
         'puede_modificar': puede_modificar(request.user),
         'firma_auditora': FIRMA_AUDITORA[0],
-        'responsable_default': request.user.get_full_name() or request.user.username,
+        'responsables': _responsables(),   # <--- hecho por claude code (02-dic-2026): lista agregable, por defecto RESPONSABLE_FIJO
+        'responsable_fijo': RESPONSABLE_FIJO,
         'hoy': hoy,
     })
     return render(request, 'mantenimiento_mecanico/pagina.html', ctx)
@@ -224,7 +226,7 @@ def _vehiculos_diesel():
             for v in vehiculos_db.vehiculos()]
 
 
-def _por_equipo(qs):
+def _por_equipo(qs, redondear=False):
     """Consumo agrupado por equipo: vehículo (diésel) o maquinaria. Misma clave que antes para no tocar las plantillas."""
     tot = {}
     for e in qs.select_related('vehiculo', 'maquinaria'):
@@ -232,6 +234,11 @@ def _por_equipo(qs):
         t = tot.setdefault(k, {'maquinaria__nombre': k, 'n': 0, 'gal': Decimal('0')})
         t['n'] += 1
         t['gal'] += e.galones
+    if redondear:
+        # <--- hecho por claude code (07-dic-2026): en diésel el consumo por maquinaria va en galones ENTEROS (13.30 → 13; .5 sube); las entregas conservan sus décimas (pedido del usuario)
+        from decimal import ROUND_HALF_UP
+        for t in tot.values():
+            t['gal'] = t['gal'].quantize(Decimal('1'), rounding=ROUND_HALF_UP)
     return sorted(tot.values(), key=lambda x: -x['gal'])
 
 
@@ -274,6 +281,11 @@ def _leer_entrega(request, insumo, obj=None):
         ant = services.kilometraje_anterior(maq, excluir_pk=obj.pk if obj else None)
         if ant is not None and km_val < ant:
             err.append(f'El kilometraje ({km_val}) es menor al último registrado de {maq.nombre} ({ant}).')
+    # <--- hecho por claude code (02-dic-2026): el responsable sale de la lista (o es el que ya tenía la entrega al editarla)
+    resp = (request.POST.get('firma_responsable') or '').strip()[:120] or RESPONSABLE_FIJO
+    if not (ResponsableFirma.objects.filter(nombre__iexact=resp, activo=True).exists()
+            or (obj is not None and resp == obj.firma_responsable)):
+        err.append('Elige el responsable (firma) de la lista o agrégalo con el botón +.')
     if err:
         return None, err
     obj = obj or Entrega(insumo=insumo, registrado_por=request.user)
@@ -285,8 +297,7 @@ def _leer_entrega(request, insumo, obj=None):
     obj.galones = gal
     obj.persona = (request.POST.get('persona') or '').strip()[:120]
     obj.observaciones = (request.POST.get('observaciones') or '').strip()
-    obj.firma_responsable = ((request.POST.get('firma_responsable') or '').strip()
-                             or request.user.get_full_name() or request.user.username)[:120]
+    obj.firma_responsable = resp
     obj.firma_auditora = FIRMA_AUDITORA[0]
     return obj, []
 
@@ -625,6 +636,35 @@ def maquinaria_add(request):
     return JsonResponse({'ok': True, 'id': m.pk, 'nombre': m.nombre, 'usa_kilometraje': m.usa_kilometraje})
 
 
+# ── Responsable (firma), select agregable ───────────────────────────────────
+# <--- hecho por claude code (02-dic-2026)
+def _responsables():
+    nombres = list(ResponsableFirma.objects.filter(activo=True).values_list('nombre', flat=True))
+    if RESPONSABLE_FIJO not in nombres:
+        nombres.insert(0, RESPONSABLE_FIJO)
+    return nombres
+
+
+@login_required
+@require_POST
+def responsable_add(request):
+    _gate(request, escribir=True)
+    try:
+        body = json.loads(request.body or b'{}')
+    except ValueError:
+        body = {}
+    nombre = ' '.join(str(body.get('nombre') or '').split())[:120] if isinstance(body, dict) else ''
+    if len(nombre) < 3:
+        return JsonResponse({'ok': False, 'error': 'Escribe el nombre completo del responsable.'}, status=400)
+    r = ResponsableFirma.objects.filter(nombre__iexact=nombre).first()
+    if r is None:
+        r = ResponsableFirma.objects.create(nombre=nombre, creado_por=request.user)
+    elif not r.activo:
+        r.activo = True
+        r.save(update_fields=['activo'])
+    return JsonResponse({'ok': True, 'nombre': r.nombre})
+
+
 # ── PDF ──────────────────────────────────────────────────────────────────────
 def _pdf(request, template, ctx, filename, inline=True):
     """WeasyPrint con el CSS cargado DEL DISCO (ver AGENTS.md: por HTTP no llega desde el propio servidor)."""
@@ -661,15 +701,26 @@ def _datos_tabla(insumo, desde, hasta):
     qs = (Entrega.objects.filter(insumo=insumo, fecha__range=(desde, hasta))
           .select_related('maquinaria', 'vehiculo').order_by('fecha', 'hora', 'id'))
     total = qs.aggregate(t=Sum('galones'))['t'] or Decimal('0')
-    por_maq = _por_equipo(qs)
+    if insumo.clave == 'diesel':   # <--- hecho por claude code (07-dic-2026): el TOTAL del diésel también en galones enteros (241.80 → 242), pedido del usuario
+        from decimal import ROUND_HALF_UP
+        total = total.quantize(Decimal('1'), rounding=ROUND_HALF_UP)
+    por_maq = _por_equipo(qs, redondear=insumo.clave == 'diesel')
     return qs, total, por_maq
 
 
 def _responsable_firma(qs):
     """<--- hecho por claude code (21-oct-2026): Responsable que FIRMA el reporte = el de las entregas (no quien lo genera).
     Si todas las entregas tienen el mismo responsable, ese; si hay varios o ninguno, línea en blanco (firma a mano)."""
-    nombres = {(x or '').strip() for x in qs.values_list('firma_responsable', flat=True) if (x or '').strip()}
-    return nombres.pop() if len(nombres) == 1 else ''
+    # <--- hecho por claude code (07-dic-2026): «Javier Castrillo» y «javier castrillo» son la misma persona (sin distinguir mayúsculas ni espacios dobles)
+    from collections import Counter
+    grupos = {}
+    for x in qs.values_list('firma_responsable', flat=True):
+        n = ' '.join((x or '').split())
+        if n:
+            grupos.setdefault(n.casefold(), Counter())[n] += 1
+    if len(grupos) != 1:
+        return ''
+    return next(iter(grupos.values())).most_common(1)[0][0]   # la forma más usada
 
 
 @login_required
@@ -699,7 +750,7 @@ def reporte_general(request, fmt):
         r = services.resumen(ins)
         ent = Entrada.objects.filter(insumo=ins, fecha__range=(desde, hasta)).aggregate(t=Sum('cantidad'), n=Count('id'))
         sal = Entrega.objects.filter(insumo=ins, fecha__range=(desde, hasta)).aggregate(t=Sum('galones'), n=Count('id'))
-        por_maq = _por_equipo(Entrega.objects.filter(insumo=ins, fecha__range=(desde, hasta)))
+        por_maq = _por_equipo(Entrega.objects.filter(insumo=ins, fecha__range=(desde, hasta)), redondear=ins.clave == 'diesel')
         filas.append({'insumo': ins, 'resumen': r, 'entradas': ent['t'] or Decimal('0'), 'n_entradas': ent['n'],
                       'entregas': sal['t'] or Decimal('0'), 'n_entregas': sal['n'], 'por_maquinaria': list(por_maq)})
     if fmt == 'pdf':

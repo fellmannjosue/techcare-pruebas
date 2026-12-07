@@ -100,6 +100,27 @@ class Entrada(models.Model):
         return f'{self.insumo} +{self.cantidad} gal ({self.fecha})'
 
 
+# <--- hecho por claude code (02-dic-2026): «Responsable (firma)» de las entregas = lista agregable (antes se llenaba con el usuario
+# que registraba). Siempre propone RESPONSABLE_FIJO.
+RESPONSABLE_FIJO = 'Javier Castrillo'
+
+
+class ResponsableFirma(models.Model):
+    nombre = models.CharField('Nombre', max_length=120, unique=True)
+    activo = models.BooleanField('Activo', default=True, help_text='Desmarcado = ya no sale en la lista (lo guardado no cambia).')
+    creado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    creado = models.DateTimeField(auto_now_add=True)
+    history = HistoricalRecords()
+
+    class Meta:
+        ordering = ['nombre']
+        verbose_name = 'Responsable (firma)'
+        verbose_name_plural = 'Responsables (firma)'
+
+    def __str__(self):
+        return self.nombre
+
+
 class Entrega(models.Model):
     """Lo que SALE: cada formulario de control (entrega de combustible/aceite a una maquinaria)."""
     insumo   = models.ForeignKey(Insumo, on_delete=models.PROTECT, related_name='entregas')

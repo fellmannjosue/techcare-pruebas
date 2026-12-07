@@ -30,7 +30,7 @@
   <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab3" type="button">Tiempo compensatorio general</button></li>
   <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab5" type="button">Instructores</button></li>
   <li class="nav-item"><button class="nav-link" id="tab-gilma-btn" data-bs-toggle="tab" data-bs-target="#tab-gilma" type="button"><i class="ti ti-user-shield me-1 text-pink"></i>{{ gilma.nombre }}</button></li>
-  {# <--- hecho por claude code (19-nov-2026, PRUEBAS): los tabs 1·2·3 y «Cálculo compensatorio» viven en Reloj → Pruebas #}
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-adeudados" type="button"><i class="ti ti-calculator me-1 text-blue"></i>Control de adeudados compensatorio</button></li>{# <--- hecho por claude code (02-dic-2026): agrupa los tabs 1·2·3·4 y la hoja (beta) #}
   {# <--- hecho por claude code (16-nov-2026): se quitó el selector «Año» (pedido del usuario); el año sigue siendo el actual o ?anio= #}
 </ul>
 
@@ -202,6 +202,20 @@
 
 {# ══════════════════ TAB NUEVO — COMPENSATORIO POR VACACIONES ══════════════════ #}
 {# <--- hecho por claude code: días que debe compensar (vacaciones + días no laborables ANA) #}
+{# <--- hecho por claude code (02-dic-2026): tab «Control de adeudados compensatorio» con sus 5 sub-pestañas #}
+<div class="tab-pane fade" id="tab-adeudados">
+<ul class="nav nav-tabs mb-3" id="adeudados-tabs" role="tablist">
+  <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#ptab-vac" type="button"><i class="ti ti-beach me-1 text-orange"></i>1 · Días a compensar</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#ptab-deuda" type="button"><i class="ti ti-clock-hour-4 me-1 text-blue"></i>2 · Control de deudas compensatorio {{ anio_sel }}</button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#ptab-permisos" type="button"><i class="ti ti-license me-1 text-purple"></i>3 · Control 3 días de permiso {{ anio_sel }} <span class="badge bg-purple-lt text-purple ms-1">{{ con_permisos|length }}</span></button></li>
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#ptab-detalle" type="button"><i class="ti ti-list-details me-1 text-green"></i>4 · Detalle horas trabajadas</button></li>{# <--- hecho por claude code (20-nov-2026): solo lectura #}
+  <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-hoja" type="button"><i class="ti ti-table me-1 text-green"></i>Cálculo compensatorio {{ hoja_anio }} <span class="badge bg-orange-lt text-orange ms-1">Beta</span></button></li>{# <--- hecho por claude code (02-dic-2026): BETA, hoja por empleado #}
+</ul>
+<div class="tab-content">
+{% include 'reloj/_compensatorio_pruebas_tabs.html' %}
+{% include 'reloj/_hoja_compensatorio.html' %}{# <--- hecho por claude code (02-dic-2026): BETA #}
+</div>
+</div>
 
 </div>{# /tab-content #}
 
@@ -223,7 +237,10 @@
 
 {% include 'reloj/_compensatorio_modales.html' %}
 
+<script src="{% static 'reloj/js/hoja_individual.js' %}?v=1"></script>{# <--- hecho por claude code (02-dic-2026): BETA · va antes: copia la fila de cada empleado #}
 <script src="{% static 'reloj/js/compensatorio_calculo_list.js' %}?v=44"></script>{# <--- hecho por claude code (seguridad 05-nov-2026): v40 escapa razones y comentarios en los modales #}
+<script src="{% static 'reloj/js/compensatorio_pruebas.js' %}?v=12"></script>{# <--- hecho por claude code (16-sep-2026): lápices de saldo / 3 días + recarga al cerrar modales #}
 <script src="{% static 'reloj/js/trabajadas_manual.js' %}?v=1"></script>{# <--- hecho por claude code (11-nov-2026): horas trabajadas manuales (Santos) #}
+<script src="{% static 'reloj/js/hoja_compensatorio.js' %}?v=8"></script>{# <--- hecho por claude code (02-dic-2026): BETA #}
 
 {% endblock %}

@@ -86,6 +86,29 @@ def _login_key(username):
     return (username or '').strip().lower()
 
 
+def _registrar_intento(request, username, motivo):
+    """<--- hecho por claude code (24-nov-2026): guarda el intento rechazado en accounts.IntentoFallido (nunca la
+    contraseña). Con la IP bloqueada se guarda como mucho uno por minuto, para que un ataque no llene la tabla."""
+    try:
+        from django.core.cache import cache
+        from core.seguridad_eventos import ip_cliente
+        from .models import IntentoFallido
+        ip = ip_cliente(request)
+        if motivo == 'bloqueo_ip':
+            if cache.get('login_intento_ipb:' + str(ip)):
+                return
+            cache.set('login_intento_ipb:' + str(ip), 1, 60)
+        username = (username or '').strip()[:150]
+        IntentoFallido.objects.create(
+            username=username,
+            usuario=User.objects.filter(username__iexact=username).first() if username else None,
+            motivo=motivo, ip=ip or None,
+            agente=request.META.get('HTTP_USER_AGENT', '')[:500],
+        )
+    except Exception:
+        pass
+
+
 def _resolver_username(ident):
     """<--- hecho por claude code: permite iniciar sesión con el USERNAME real o con el CORREO.
     Ej.: el admin (username 'admin', correo jfellmann@ana-hn.org) entra por 'Acceso admin' con
@@ -205,17 +228,20 @@ def login_view(request):
         # <--- hecho por claude code (09-nov-2026): primero el límite por IP (aplica a todos, también al superusuario)
         _ip_left = _ip_lock_left(request)
         if _ip_left > 0:
+            _registrar_intento(request, username, 'bloqueo_ip')
             return render(request, 'accounts/login.html',
                           {'year': year, 'bloqueo_temp': _ip_left})
 
         # Bloqueo total (persistente) o temporal (cache) antes de autenticar
         _u_block, _is_blocked = _perfil_bloqueado(username)
         if _is_blocked:
+            _registrar_intento(request, username, 'cuenta_bloqueada')
             return render(request, 'accounts/login.html',
                           {'year': year, 'bloqueo_total': True, 'bloqueo_username': username})
         # <--- hecho por claude code (09-nov-2026): el bloqueo temporal ahora también aplica al superusuario
         _lock_left = _login_temp_lock_left(key)
         if _lock_left > 0:
+            _registrar_intento(request, username, 'bloqueo_temporal')
             return render(request, 'accounts/login.html',
                           {'year': year, 'bloqueo_temp': _lock_left})
 
@@ -240,6 +266,9 @@ def login_view(request):
             if user.is_superuser:
                 login(request, user)
                 _registrar_acceso(user)
+                # <--- hecho por claude code (04-dic-2026): enlace «Crear usuario» del login → tras entrar va directo a crear
+                if request.POST.get('next') == reverse('settings_usuario_crear'):
+                    return _welcome_redirect('settings_usuario_crear')
                 return _welcome_redirect('dashboard_maestro' if is_maestro else 'menu')
 
             # Staff: redirección según usuario/grupo
@@ -286,6 +315,7 @@ def login_view(request):
             # El rol maestro solo aparece si tiene el grupo asignado — el checkbox no lo otorga
 
             if not roles_disponibles:
+                _registrar_intento(request, username, 'sin_rol')
                 messages.error(request, 'checkbox_hint')
                 return render(request, 'accounts/login.html', {'year': year})
 
@@ -297,6 +327,8 @@ def login_view(request):
             return _welcome_redirect('seleccion_rol')
 
         # ── Fallo de autenticación: contar intento y (des)bloquear ──
+        _u_fallo = User.objects.filter(username__iexact=username).first() if username else None
+        _registrar_intento(request, username, 'usuario' if _u_fallo is None else ('inactivo' if not _u_fallo.is_active else 'clave'))
         _ip_secs = _registrar_fallo_ip(request)
         estado = _registrar_fallo_login(username, key)
         if estado['total'] or estado['temp_secs']:
@@ -835,33 +867,51 @@ def _grupo_de_registro(area, cargo):
     return 'administracion', True
 
 
-@login_required
+_REG_PUBLICO_LIMITE = 10          # <--- hecho por claude code (04-dic-2026): intentos de registro sin sesión por IP
+_REG_PUBLICO_VENTANA = 60 * 60    # en una hora
+
+
+@login_not_required  # <--- hecho por claude code (04-dic-2026): registro abierto desde el login (pedido del usuario), solo lista blanca y solo cuentas sin staff
 def register_maestro(request):
     """
     Registro completo con envío de correo y asignación de grupos.
+    Sin sesión (desde el login): solo correos de la lista blanca, solo cuentas de docente/instructor
+    (grupos delegables, sin staff), con límite de intentos por IP y sin mandar la contraseña por correo.
     """
+    publico = not request.user.is_authenticated
     # <--- hecho por claude code (seguridad): antes esta vista era PÚBLICA y creaba
     # cuentas con is_staff=True para coordinadores. Ahora: solo un administrador
     # (superusuario o staff con puede_ver_usuarios) y solo si el registro está activo.
     from django.core.exceptions import PermissionDenied
     from constance import config
-    if not _can_manage(request.user):
+    if not publico and not _can_manage(request.user):
         raise PermissionDenied('Solo un administrador puede crear usuarios.')
     if not config.REGISTRO_USUARIOS_ACTIVO:
-        messages.warning(request, 'La creación de usuarios está desactivada por el administrador.')
-        return render(request, 'accounts/register.html',
-                      {'form': MaestroRegisterForm(), 'registro_desactivado': True})
+        return render(request, 'accounts/register.html',   # <--- hecho por claude code (07-dic-2026): el aviso lo pinta la plantilla (antes salía dos veces)
+                      {'form': MaestroRegisterForm(), 'registro_desactivado': True, 'publico': publico})
 
     if request.method == 'POST':
         form = MaestroRegisterForm(request.POST)
+        if publico:
+            from django.core.cache import cache
+            from core.seguridad_eventos import ip_cliente, evento
+            _clave = 'reg_publico_ip:' + (ip_cliente(request) or '')
+            _n = (cache.get(_clave, 0) or 0) + 1
+            cache.set(_clave, _n, _REG_PUBLICO_VENTANA)
+            if _n > _REG_PUBLICO_LIMITE:
+                evento('registro_publico_limitado', request)
+                messages.error(request, 'Demasiados intentos de registro. Intenta de nuevo en una hora.')
+                return render(request, 'accounts/register.html', {
+                    'form': form, 'year': datetime.datetime.now().year, 'publico': publico})
 
         grupo_reg, staff_reg = None, False
         if form.is_valid():
             # <--- hecho por claude code (seguridad 05-nov-2026): grupo y staff se calculan ANTES de crear la cuenta; el gestor delegado solo crea cuentas SIN staff y con grupo delegable (bilingüe + instructor_cfp le daba coordinador_bilingue staff)
             grupo_reg, staff_reg = _grupo_de_registro(form.cleaned_data['area'], form.cleaned_data.get('cargo'))
-            if not request.user.is_superuser and (staff_reg or grupo_reg not in _GRUPOS_DELEGABLES):
+            if (publico or not request.user.is_superuser) and (staff_reg or grupo_reg not in _GRUPOS_DELEGABLES):
                 campo_err = 'area' if form.cleaned_data['area'] == 'administracion' else 'cargo'   # <--- hecho por claude code (seguridad 05-nov-2026): con Administración el select de cargo está oculto (registro.js) y el error no se veía
-                form.add_error(campo_err, 'Solo el superusuario puede crear cuentas de coordinación o administración.')
+                form.add_error(campo_err, 'Las cuentas de coordinación o administración las crea un administrador.' if publico
+                               else 'Solo el superusuario puede crear cuentas de coordinación o administración.')
 
         if form.is_valid():
             first_name = form.cleaned_data['first_name']
@@ -883,6 +933,10 @@ def register_maestro(request):
             group, _ = Group.objects.get_or_create(name=grupo_reg)
             user.groups.add(group)
             user.save()
+            if publico:
+                from core.seguridad_eventos import evento
+                evento('registro_publico', request, objetivo=user, grupo=grupo_reg)
+                password = '(la que elegiste al registrarte)'   # <--- hecho por claude code (04-dic-2026): sin sesión no se manda la contraseña por correo
 
             # Enviar correo
             try:
@@ -964,11 +1018,10 @@ def register_maestro(request):
         form = MaestroRegisterForm()
 
     year = datetime.datetime.now().year
-    todos_usuarios = User.objects.filter(is_active=True).exclude(email='').order_by('first_name', 'last_name')
-    return render(request, 'accounts/register.html', {
+    return render(request, 'accounts/register.html', {   # <--- hecho por claude code (04-dic-2026): todos_usuarios no lo usaba la plantilla (y sin sesión expondría correos)
         'form': form,
         'year': year,
-        'todos_usuarios': todos_usuarios,
+        'publico': publico,
     })
 
 
@@ -1122,9 +1175,11 @@ def menu_view(request):
     # =====================================================
     todos_usuarios = User.objects.filter(is_active=True).exclude(email='').order_by('first_name', 'last_name')
 
+    from core.maintenance_modules import usuarios_para_lista
     context = {
         'year': year,
         'todos_usuarios': todos_usuarios,
+        'mant_usuarios': usuarios_para_lista(todos_usuarios),   # <--- hecho por claude code (01-dic-2026): lista del Modo Mantenimiento
 
         # ---------- Tarjetas del dashboard ----------
         'tickets_pendientes': tickets_pendientes,
@@ -1325,14 +1380,6 @@ GRUPOS_SUPER = [
      'cards': [
         {'t': 'Correos', 's': 'Configuración de correos', 'i': 'ti-mail', 'c': '#d63939', 'url': 'settings_correos'},
      ]},
-    # <--- hecho por claude code: Programa de Contabilidad (TC-PRY-0002) en el Panel Principal
-    {'key': 'contabilidad', 'titulo': 'Contabilidad', 'icon': 'ti-report-money', 'color': '#12b886',
-     'desc': 'Programa contable e inventario',
-     'cards': [
-        {'t': 'Contabilidad', 's': 'Panel del programa', 'i': 'ti-report-money', 'c': '#12b886', 'url': 'contabilidad:dashboard'},
-        # <--- hecho por claude code: Proveedores/Compras/Uniformes ahora viven dentro del hub de Inventario
-        {'t': 'Inventario', 's': 'Uniformes, proveedores y compras', 'i': 'ti-package', 'c': '#206bc4', 'url': 'contabilidad:inventario_dashboard'},
-     ]},
     # <--- hecho por claude code (01-oct-2026): Mantenimiento Mecánico en GRUPO PROPIO (pedido del usuario; antes iba dentro de Soporte y TI y del hub de Servicio Técnico)
     # <--- hecho por claude code (12-oct-2026): vehículos UNIDO aquí (pedido del usuario): un solo sub-dashboard /mantenimiento-mecanico/
     {'key': 'mantenimiento_mecanico', 'titulo': 'Mantenimiento Mecánico', 'icon': 'ti-engine', 'color': '#f76707',
@@ -1408,7 +1455,7 @@ def _grupos_super_panel():
 
 
 # <--- hecho por claude code: distribución del Panel Principal en 2 columnas
-_PANEL_COL1 = ['soporte', 'inventario_general', 'prestamo_equipo', 'desarrollo', 'reloj', 'sponsors', 'contabilidad', 'mantenimiento_mecanico', 'red']   # <--- hecho por claude code (22-oct-2026): 2 grupos nuevos
+_PANEL_COL1 = ['soporte', 'inventario_general', 'prestamo_equipo', 'desarrollo', 'reloj', 'sponsors', 'mantenimiento_mecanico', 'red']   # <--- hecho por claude code (22-oct-2026): 2 grupos nuevos
 _PANEL_COL2 = ['academico', 'tutorias_refuerzo', 'notas_mitad_parcial', 'enfermeria', 'ruteo', 'ingresos_notas', 'salidas', 'cfp']
 
 
@@ -1426,7 +1473,7 @@ _PANEL_CAT = {
     'inventario_general': 'soporte', 'prestamo_equipo': 'soporte',   # <--- hecho por claude code (22-oct-2026)
     'academico': 'academico', 'tutorias_refuerzo': 'academico', 'notas_mitad_parcial': 'notas', 'enfermeria': 'academico',
     'ruteo': 'academico', 'ingresos_notas': 'notas', 'salidas': 'academico',   # <--- hecho por claude code (02-nov-2026): categoría propia "Notas"
-    'reloj': 'admin', 'sponsors': 'admin', 'contabilidad': 'admin',
+    'reloj': 'admin', 'sponsors': 'admin',
     'cfp': 'cfp',   # <--- hecho por claude code (02-nov-2026): CFP como categoría propia (pedido del usuario)
     'mantenimiento_mecanico': 'mantenimiento',   # <--- hecho por claude code (30-oct-2026): categoría propia "Mantenimiento"
 }
@@ -1488,7 +1535,7 @@ def _datos_actividad_panel():
 
     # Accesos por día — últimos 14 días
     por_dia = (
-        RegistroAcceso.objects
+        RegistroAcceso.objects.reales()
         .filter(fecha_hora__date__gte=hace_14)
         .annotate(dia=TruncDate('fecha_hora'))
         .values('dia').annotate(total=Count('id')).order_by('dia')
@@ -1503,7 +1550,7 @@ def _datos_actividad_panel():
     # Top 8 usuarios más activos — últimos 30 días
     hace_30 = today - datetime.timedelta(days=29)
     top = list(
-        RegistroAcceso.objects
+        RegistroAcceso.objects.reales()
         .filter(fecha_hora__date__gte=hace_30)
         .values('username').annotate(total=Count('id')).order_by('-total')[:8]
     )
@@ -1513,7 +1560,7 @@ def _datos_actividad_panel():
         'acc_data_json':   json.dumps(acc_data),
         'top_labels_json': json.dumps([(t['username'] or '—') for t in top]),
         'top_data_json':   json.dumps([t['total'] for t in top]),
-        'accesos_hoy':     RegistroAcceso.objects.filter(fecha_hora__date=today).count(),
+        'accesos_hoy':     RegistroAcceso.objects.reales().filter(fecha_hora__date=today).count(),
         'accesos_14d':     sum(acc_data),
     }
 
@@ -1551,9 +1598,9 @@ def mantenimiento_modo(request):
     todos_usuarios = User.objects.filter(is_active=True).exclude(email='').order_by('first_name', 'last_name')
     # <--- hecho por claude code: módulos bloqueables (normal | lectura | bloqueado)
     from constance import config as _cfg
-    from core.maintenance_modules import modulos_para_ui, ESTADO_LABELS
+    from core.maintenance_modules import modulos_para_ui, usuarios_para_lista, ESTADO_LABELS
     return render(request, 'accounts/mantenimiento_modo.html', {
-        'todos_usuarios': todos_usuarios,
+        'mant_usuarios': usuarios_para_lista(todos_usuarios),   # <--- hecho por claude code (01-dic-2026): sin las cuentas exentas
         'mant_modulos': modulos_para_ui(_cfg),
         'mant_estados': ESTADO_LABELS,
     })
@@ -2169,7 +2216,6 @@ def _enviar_credenciales_correo(destinatario, nombre_completo, usuario_login, pa
 # <--- hecho por claude code: descripción legible de cada grupo (para el tooltip del formulario de usuario)
 _GRUPO_DESCRIPCIONES = {
     'administracion': 'Panel de Administración: gestión de tickets/solicitudes (ve solo sus tickets).',
-    'Contabilidad': 'Módulo de Contabilidad: inventario contable (kardex, promedio ponderado, proveedores, compras).',
     'contabilidad_cfp': 'Contabilidad del CFP (Centro de Formación Profesional).',
     'control baño coord': 'Registro de Salidas al Baño — coordinación.',
     'control baño coord cfp': 'Salidas al Baño — coordinación CFP.',
@@ -2519,7 +2565,7 @@ def settings_actividad(request):
 
     # Logins por día – últimos 30 días
     logins_dia = (
-        RegistroAcceso.objects
+        RegistroAcceso.objects.reales()
         .filter(fecha_hora__date__gte=hace_30)
         .annotate(dia=TruncDate('fecha_hora'))
         .values('dia')
@@ -2535,7 +2581,7 @@ def settings_actividad(request):
 
     # Top 10 usuarios por accesos
     top_usuarios = list(
-        RegistroAcceso.objects
+        RegistroAcceso.objects.reales()
         .filter(fecha_hora__date__gte=hace_30)
         .values('username')
         .annotate(total=Count('id'))
@@ -2546,11 +2592,69 @@ def settings_actividad(request):
     active_users     = User.objects.filter(is_active=True).count()
     staff_users      = User.objects.filter(is_staff=True, is_superuser=False).count()
     super_users      = User.objects.filter(is_superuser=True).count()
-    total_logins     = RegistroAcceso.objects.count()
-    logins_hoy       = RegistroAcceso.objects.filter(fecha_hora__date=today).count()
+    total_logins     = RegistroAcceso.objects.reales().count()
+    logins_hoy       = RegistroAcceso.objects.reales().filter(fecha_hora__date=today).count()
     total_notifs     = Notificacion.objects.count()
     notifs_no_leidas = Notificacion.objects.filter(leida=False).count()
-    accesos_recientes = RegistroAcceso.objects.select_related('usuario').order_by('-fecha_hora')[:50]
+    # <--- hecho por claude code (23-nov-2026): filtro de accesos por usuario y fechas + cuántas veces entró
+    from django.db.models import Max, Min
+    from django.utils.dateparse import parse_date
+
+    def _fecha_get(nombre):
+        try:
+            return parse_date((request.GET.get(nombre) or '').strip())
+        except ValueError:
+            return None
+
+    usuarios_acceso = list(
+        RegistroAcceso.objects.reales().order_by().values('username')
+        .annotate(total=Count('id')).order_by('username')
+    )
+    f_usuario = (request.GET.get('usuario') or '').strip()
+    if f_usuario not in {u['username'] for u in usuarios_acceso}:
+        f_usuario = ''
+    f_desde, f_hasta = _fecha_get('desde'), _fecha_get('hasta')
+
+    # <--- hecho por claude code (24-nov-2026): las pruebas internas no cuentan; se ven solo con ?pruebas=1
+    ver_pruebas = request.GET.get('pruebas') == '1'
+    pruebas_n = RegistroAcceso.objects.filter(es_prueba=True).count()
+    accesos_qs = RegistroAcceso.objects.all() if ver_pruebas else RegistroAcceso.objects.reales()
+    if f_usuario:
+        accesos_qs = accesos_qs.filter(username=f_usuario)
+    if f_desde:
+        accesos_qs = accesos_qs.filter(fecha_hora__date__gte=f_desde)
+    if f_hasta:
+        accesos_qs = accesos_qs.filter(fecha_hora__date__lte=f_hasta)
+    filtro_activo = bool(f_usuario or f_desde or f_hasta or ver_pruebas)
+    limite_accesos = 500 if filtro_activo else 50
+    accesos_recientes = accesos_qs.select_related('usuario').order_by('-fecha_hora')[:limite_accesos]
+    resumen_accesos = None
+    if filtro_activo:
+        resumen_accesos = accesos_qs.order_by().aggregate(
+            total=Count('id'), primera=Min('fecha_hora'), ultima=Max('fecha_hora'),
+            ips=Count('ip', distinct=True),
+        )
+        resumen_accesos['dias'] = (
+            accesos_qs.order_by().annotate(dia=TruncDate('fecha_hora')).values('dia').distinct().count()
+        )
+
+    # <--- hecho por claude code (24-nov-2026): intentos fallidos con los mismos filtros (usuario y fechas)
+    from .models import IntentoFallido
+    fallidos_qs = IntentoFallido.objects.all()
+    if f_usuario:
+        fallidos_qs = fallidos_qs.filter(username__iexact=f_usuario)
+    if f_desde:
+        fallidos_qs = fallidos_qs.filter(fecha_hora__date__gte=f_desde)
+    if f_hasta:
+        fallidos_qs = fallidos_qs.filter(fecha_hora__date__lte=f_hasta)
+    fallidos = fallidos_qs.select_related('usuario').order_by('-fecha_hora')[:limite_accesos]
+    hace_24h = datetime.datetime.now() - datetime.timedelta(hours=24)
+    resumen_fallidos = fallidos_qs.order_by().aggregate(
+        total=Count('id'), ips=Count('ip', distinct=True),
+        usuarios=Count('username', distinct=True),
+    )
+    resumen_fallidos['ult_24h'] = IntentoFallido.objects.filter(fecha_hora__gte=hace_24h).count()
+    resumen_fallidos['inexistentes'] = fallidos_qs.filter(motivo='usuario').count()
 
     ctx = _settings_ctx(request, 'actividad')
     ctx.update({
@@ -2568,6 +2672,17 @@ def settings_actividad(request):
         'total_notifs':      total_notifs,
         'notifs_no_leidas':  notifs_no_leidas,
         'accesos_recientes': accesos_recientes,
+        'usuarios_acceso':   usuarios_acceso,
+        'f_usuario':         f_usuario,
+        'f_desde':           f_desde.isoformat() if f_desde else '',
+        'f_hasta':           f_hasta.isoformat() if f_hasta else '',
+        'filtro_activo':     filtro_activo,
+        'limite_accesos':    limite_accesos,
+        'resumen_accesos':   resumen_accesos,
+        'ver_pruebas':       ver_pruebas,
+        'pruebas_n':         pruebas_n,
+        'fallidos':          fallidos,
+        'resumen_fallidos':  resumen_fallidos,
     })
     return render(request, 'accounts/settings_actividad.html', ctx)
 
@@ -2819,12 +2934,67 @@ def settings_limpieza(request):
                     n = sum(total.values())
                     evento('limpieza_bd', request, archivo=nombre, borrados=total)
                     messages.success(request, f'Base de datos limpia: se borraron {n:,} registros. El respaldo {nombre} los conserva.'.replace(',', '.'))
+        # <--- hecho por claude code (07-dic-2026): paso 3 · subir un ZIP y restaurar (core/limpieza_modulos.restaurar)
+        if accion == 'subir':
+            archivo = request.FILES.get('zip')
+            if not archivo or not (archivo.name or '').lower().endswith('.zip'):
+                messages.error(request, 'Elige el archivo .zip del respaldo.')
+                return redirect('settings_limpieza')
+            try:
+                nombre = lm.guardar_subido(archivo, request.user)
+            except lm.Rechazo as e:
+                evento('limpieza_rechazo', request, motivo=str(e), archivo=(archivo.name or '')[:120])
+                messages.error(request, str(e))
+                return redirect('settings_limpieza')
+            evento('limpieza_subida', request, archivo=nombre, original=(archivo.name or '')[:120])
+            messages.success(request, f'Respaldo subido como {nombre}. Revisa con «Restaurar» qué se agregaría antes de confirmar.')
+            return redirect(f"{reverse('settings_limpieza')}?subido={nombre}")
+        if accion == 'restaurar':
+            nombre = request.POST.get('respaldo', '')
+            ruta = lm.ruta_respaldo(nombre)
+            if not ruta:
+                messages.error(request, 'No se encontró el respaldo.')
+            elif (request.POST.get('frase') or '').strip() != lm.FRASE_RESTAURAR:
+                messages.error(request, f'Escribe exactamente «{lm.FRASE_RESTAURAR}» para confirmar.')
+            elif not request.user.check_password(request.POST.get('password') or ''):
+                evento('limpieza_rechazo', request, motivo='contraseña (restaurar)', archivo=nombre)
+                messages.error(request, 'La contraseña no es correcta. No se restauró nada.')
+            else:
+                try:
+                    res = lm.restaurar(ruta)
+                except lm.Rechazo as e:
+                    evento('limpieza_rechazo', request, motivo=str(e)[:300], archivo=nombre)
+                    messages.error(request, str(e))
+                else:
+                    lm.anotar_restauracion(nombre, request.user, res)
+                    n = sum(res['tablas'].values())
+                    evento('limpieza_restaurar', request, archivo=nombre, agregados=res['tablas'], archivos=res['archivos'])
+                    if n or res['archivos']:
+                        messages.success(request, f'Restaurado: {n:,} registros agregados y {res["archivos"]:,} archivos copiados. Lo que ya existía no se tocó.'.replace(',', '.'))
+                    else:
+                        messages.info(request, 'No había nada que restaurar: todos los registros y archivos del respaldo ya existen.')
         return redirect('settings_limpieza')
     ctx = _settings_ctx(request, 'limpieza')
     listo = request.GET.get('listo', '')
+    subido = request.GET.get('subido', '')
     ctx.update(modulos=lm.resumen(), respaldos=lm.listar_respaldos(), frase=lm.FRASE, horas=lm.RESPALDO_HORAS,
-               listo=listo if lm.ruta_respaldo(listo) else '')
+               frase_restaurar=lm.FRASE_RESTAURAR,
+               listo=listo if lm.ruta_respaldo(listo) else '', subido=subido if lm.ruta_respaldo(subido) else '')
     return render(request, 'accounts/settings_limpieza.html', ctx)
+
+
+def settings_limpieza_analizar(request):
+    """<--- hecho por claude code (07-dic-2026): JSON con lo que haría «Restaurar» (sin tocar nada), para la ventana de confirmación."""
+    if not request.user.is_superuser or getattr(request, 'tc_auditoria', False) or request.session.get('tc_suplantador_id'):
+        return JsonResponse({'ok': False, 'error': 'Sin permiso.'}, status=403)
+    from core import limpieza_modulos as lm
+    ruta = lm.ruta_respaldo(request.GET.get('f', ''))
+    if not ruta:
+        return JsonResponse({'ok': False, 'error': 'No se encontró el respaldo.'}, status=404)
+    try:
+        return JsonResponse({'ok': True, **lm.analizar(ruta)})
+    except lm.Rechazo as e:
+        return JsonResponse({'ok': False, 'error': str(e)})
 
 
 def settings_limpieza_descargar(request):
@@ -3346,7 +3516,6 @@ _AUDIT_GRUPOS = [
     ('desarrollo',   'Gestión de Desarrollo',        ('desarrollo',)),
     ('reloj',        'Reloj',                        ('reloj',)),
     ('sponsors',     'Sponsors',                     ('sponsors',)),
-    ('contabilidad', 'Contabilidad',                 ('contabilidad',)),
     ('red',          'Red (ANA Network Manager)',    ('red',)),
     ('academico',    'Académico (Conducta y Agendas)', ('conducta', 'agendas')),
     ('notas',        'Notas Mitad de Parcial',       ('notas_parcial',)),

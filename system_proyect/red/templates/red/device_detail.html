@@ -1,4 +1,5 @@
 {% extends 'base_app.html' %}
+{% load static %}
 {# <--- hecho por claude code: detalle de dispositivo + interfaces #}
 {% block title %}{{ d.nombre }}{% endblock %}
 {% block page_pretitle %}ANA Network Manager · Dispositivo{% endblock %}
@@ -7,7 +8,7 @@
 {% block page_actions %}
   <a href="{% url 'red:device_editar' d.pk %}" class="btn btn-ghost-secondary"><i class="ti ti-edit me-1"></i>Editar</a>
   {% if request.user.is_superuser %}
-  <form method="post" action="{% url 'red:device_borrar' d.pk %}" class="d-inline" onsubmit="return confirm('¿Eliminar el dispositivo? Solo si no tiene dependencias.');">
+  <form method="post" action="{% url 'red:device_borrar' d.pk %}" class="d-inline" data-confirmar="¿Eliminar el dispositivo? Solo si no tiene dependencias." data-confirmar-ok="Sí, eliminar">
     {% csrf_token %}<button class="btn btn-ghost-danger"><i class="ti ti-trash me-1"></i>Eliminar</button>
   </form>{% endif %}
 {% endblock %}
@@ -50,3 +51,5 @@
   </div></div>
 </div>
 {% endblock %}
+
+{% block extra_js %}<script src="{% static 'red/js/confirmar.js' %}?v=1"></script>{% endblock %}

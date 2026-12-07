@@ -76,8 +76,28 @@ _REDACTAR_ACCIONES = {
 }
 
 
-def prompt_redactar(accion, texto):
+# <--- hecho por claude code (26-nov-2026): contexto TÉCNICO (Red · Infraestructura): notas de inventario de red, no de alumnos
+_REDACTAR_SISTEMA_TECNICO = (
+    "Eres un corrector de textos en ESPAÑOL para las notas técnicas del inventario de red de una ONG en Honduras "
+    "(descripciones y observaciones de edificios, aulas, gabinetes, switches, enlaces y equipos).\n"
+    "REGLAS ESTRICTAS:\n"
+    "- Responde ÚNICAMENTE con el texto resultante, sin comillas, sin encabezados ni explicaciones.\n"
+    "- Corrige ortografía, acentos, puntuación y gramática, y completa una palabra claramente cortada al final.\n"
+    "- NO cambies ni traduzcas términos técnicos, marcas, modelos, siglas, nombres propios, códigos, números, "
+    "direcciones IP, VLAN, puertos ni medidas (ej. Cisco, SF350, PoE, SFP, U, Cat6, 192.168.10.1, VLAN 61, GE24).\n"
+    "- No inventes datos ni agregues información; mantén el sentido y un tono técnico breve.\n"
+    "- Texto plano, sin formato ni HTML."
+)
+_REDACTAR_ACCIONES_TECNICO = {
+    'corregir': "Corrige la siguiente nota técnica. Devuelve solo el texto corregido:\n\n",
+}
+
+
+def prompt_redactar(accion, texto, contexto=''):
     """Devuelve (system, mensaje_usuario) para la acción de redacción, o (None, None) si inválida."""
+    if contexto == 'tecnico':
+        plantilla = _REDACTAR_ACCIONES_TECNICO.get(accion)
+        return (_REDACTAR_SISTEMA_TECNICO, plantilla + texto) if plantilla else (None, None)
     plantilla = _REDACTAR_ACCIONES.get(accion)
     if not plantilla:
         return None, None

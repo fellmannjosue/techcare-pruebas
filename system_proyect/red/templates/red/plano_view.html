@@ -197,4 +197,4 @@
      data-switches="[{% for s in switches %}{&quot;id&quot;:{{ s.id }},&quot;t&quot;:&quot;{{ s.nombre|escapejs }}&quot;}{% if not forloop.last %},{% endif %}{% endfor %}]"></div>
 {% endblock %}
 
-{% block extra_js %}<script src="{% static 'red/js/plano_map.js' %}?v=13"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'red/js/confirmar.js' %}?v=1"></script><script src="{% static 'red/js/plano_map.js' %}?v=14"></script>{% endblock %}

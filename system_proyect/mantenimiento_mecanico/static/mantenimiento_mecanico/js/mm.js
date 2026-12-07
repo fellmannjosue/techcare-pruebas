@@ -81,8 +81,10 @@
       if (F('maquinaria')) F('maquinaria').value = e.maquinaria || '';
       if (F('vehiculo')) F('vehiculo').value = e.vehiculo || ''; F('kilometraje').value = e.kilometraje || '';
       F('persona').value = e.persona || ''; F('observaciones').value = e.observaciones || '';
+      ponerResponsable(e.firma_responsable);   // <--- hecho por claude code (02-dic-2026): se conserva el de la entrega
     } else {
       titulo.textContent = 'Nueva entrega';
+      ponerResponsable('');
       form.setAttribute('action', URL_CREAR);
       var ahora = new Date();
       F('hora').value = ('0' + ahora.getHours()).slice(-2) + ':' + ('0' + ahora.getMinutes()).slice(-2);
@@ -101,6 +103,41 @@
   document.querySelectorAll('.mm-editar').forEach(function (b) {
     b.addEventListener('click', function () { abrir(ENTREGAS[b.dataset.id]); });
   });
+
+  /* <--- hecho por claude code (02-dic-2026): Responsable (firma) = lista agregable; por defecto RESPONSABLE_FIJO (Javier Castrillo) */
+  var selResp = document.getElementById('mm-resp'), respWrap = document.getElementById('mm-resp-nueva');
+  var respNombre = document.getElementById('mm-resp-nombre'), respErr = document.getElementById('mm-resp-error');
+  function opcionResp(nombre) {
+    var o = [].filter.call(selResp.options, function (x) { return x.value.toLowerCase() === nombre.toLowerCase(); })[0];
+    if (!o) { o = document.createElement('option'); o.value = o.textContent = nombre; selResp.appendChild(o); }
+    return o;
+  }
+  function ponerResponsable(nombre) {   // vacío = el fijo; uno viejo que ya no está en la lista se agrega para no perderlo
+    if (!selResp) return;
+    selResp.value = opcionResp(nombre || selResp.dataset.fijo).value;
+    respWrap.classList.add('d-none'); respErr.classList.add('d-none');
+  }
+  function errResp(t) { respErr.textContent = t; respErr.classList.remove('d-none'); }
+  if (selResp) {
+    document.getElementById('mm-resp-nueva-btn').addEventListener('click', function () {
+      respWrap.classList.toggle('d-none'); respErr.classList.add('d-none');
+      if (!respWrap.classList.contains('d-none')) respNombre.focus();
+    });
+    var agregarResp = function () {
+      var nombre = respNombre.value.trim().replace(/\s+/g, ' ');
+      if (nombre.length < 3) { errResp('Escribe el nombre completo.'); respNombre.focus(); return; }
+      fetch(cfg.dataset.urlResponsable, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+        body: JSON.stringify({ nombre: nombre }) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) { errResp(d.error || 'No se pudo agregar.'); return; }
+          selResp.value = opcionResp(d.nombre).value;
+          respNombre.value = ''; respWrap.classList.add('d-none'); respErr.classList.add('d-none');
+        }).catch(function () { errResp('Error de conexión. Intenta de nuevo.'); });
+    };
+    document.getElementById('mm-resp-guardar').addEventListener('click', agregarResp);
+    respNombre.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); agregarResp(); } });
+  }
 
   /* Maquinaria agregable desde el propio formulario */
   var nuevaWrap = document.getElementById('mm-maq-nueva');

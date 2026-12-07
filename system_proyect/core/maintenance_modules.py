@@ -94,3 +94,10 @@ def modulos_para_ui(config):
 
 def hay_restricciones(config):
     return any(v != 'normal' for v in leer_estados(config).values())
+
+
+# <--- hecho por claude code (01-dic-2026): «Usuarios específicos» no muestra a quienes nunca se bloquean (core.middleware).
+# No filtrar correos al GUARDAR: si la lista quedara vacía, se bloquearía a toda el área.
+def usuarios_para_lista(usuarios):
+    from core.middleware import SIEMPRE_EXENTOS
+    return usuarios.exclude(email__in=SIEMPRE_EXENTOS)

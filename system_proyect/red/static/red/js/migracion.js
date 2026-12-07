@@ -10,8 +10,19 @@
   });
 
   form.addEventListener('submit', function (e) {
+    if (form.dataset.confirmado === '1') { delete form.dataset.confirmado; return; }
     var n = Array.prototype.filter.call(devs(), function (c) { return c.checked; }).length;
-    if (n === 0) { e.preventDefault(); alert('Selecciona al menos un dispositivo.'); return; }
-    if (!confirm('Se migrarán ' + n + ' equipo(s) y se les asignará una IP nueva. ¿Continuar?')) e.preventDefault();
+    e.preventDefault();
+    if (n === 0) {
+      TC_RED_CONFIRMAR('Selecciona al menos un dispositivo para migrar.', { ok: 'Entendido', peligro: false });
+      return;
+    }
+    // <--- hecho por claude code (27-nov-2026): confirmación en la página (antes confirm() del navegador)
+    TC_RED_CONFIRMAR('Se migrarán ' + n + ' equipo(s) y se les asignará una IP nueva. ¿Continuar?', { ok: 'Sí, migrar' })
+      .then(function (si) {
+        if (!si) return;
+        form.dataset.confirmado = '1';
+        if (form.requestSubmit) form.requestSubmit(); else form.submit();
+      });
   });
 })();

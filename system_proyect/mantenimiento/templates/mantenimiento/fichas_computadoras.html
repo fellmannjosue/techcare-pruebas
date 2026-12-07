@@ -3,12 +3,19 @@
 {% block ficha %}
                 {# <--- hecho por claude code (13-nov-2026): reporte en PDF/Excel y todas las fichas en un solo PDF #}
                 <div class="mant-toolbar">
-                  <a href="{% url 'mantenimiento:reporte_tipo_pdf' 'computadora' %}" target="_blank" class="btn btn-sm btn-orange"><i class="ti ti-file-type-pdf me-1"></i>PDF</a>
-                  <a href="{% url 'mantenimiento:reporte_tipo_excel' 'computadora' %}" class="btn btn-sm btn-green"><i class="ti ti-file-spreadsheet me-1"></i>Excel</a>
-                  <a href="{% url 'mantenimiento:computadora_fichas_pdf' %}" target="_blank" class="btn btn-sm btn-orange"><i class="ti ti-files me-1"></i>Fichas PDF (todas)</a>
+                  <a data-falla-link href="{% url 'mantenimiento:reporte_tipo_pdf' 'computadora' %}" target="_blank" class="btn btn-sm btn-orange"><i class="ti ti-file-type-pdf me-1"></i>PDF</a>
+                  <a data-falla-link href="{% url 'mantenimiento:reporte_tipo_excel' 'computadora' %}" class="btn btn-sm btn-green"><i class="ti ti-file-spreadsheet me-1"></i>Excel</a>
+                  <a data-falla-link href="{% url 'mantenimiento:computadora_fichas_pdf' %}" target="_blank" class="btn btn-sm btn-orange"><i class="ti ti-files me-1"></i>Fichas PDF (<span id="fichas-alcance">todas</span>)</a>
                 </div>
+                {% if fallas_comp %}{# <--- hecho por claude code (23-nov-2026): clasificar por tipo de falla #}
+                <div class="mant-fallas" id="filtro-falla" role="group" aria-label="Clasificar por tipo de falla">
+                  <span class="mant-fallas-titulo"><i class="ti ti-filter me-1"></i>Tipo de falla</span>
+                  <button type="button" class="mant-falla active" data-falla="" aria-pressed="true">Todas <b>{{ records_comp|length }}</b></button>
+                  {% for f in fallas_comp %}<button type="button" class="mant-falla" data-falla="{{ f.nombre }}" data-total="{{ f.total }}" aria-pressed="false">{% if f.nombre == '—' %}Sin tipo{% else %}{{ f.nombre }}{% endif %} <b>{{ f.total }}</b></button>{% endfor %}
+                </div>
+                {% endif %}
                 <div class="table-responsive">
-                  <table class="table table-vcenter table-hover card-table tabla-mant" data-order-col="4">
+                  <table class="table table-vcenter table-hover card-table tabla-mant" id="tabla-computadoras" data-order-col="4">
                     <thead><tr>
                       <th>ID</th><th>Equipo</th><th>Modelo</th><th>Tipo Falla</th>
                       <th>Fecha</th><th>Estado</th><th>Solución</th><th>Fotos</th><th>Acciones</th>
@@ -22,7 +29,7 @@
                         {# <--- hecho por claude code (seguridad 05-nov-2026): popover HTML con doble escape en los datos del usuario (el navegador deshace un nivel y Bootstrap mete el resto como HTML) #}
                         <td><span class="mant-pop" tabindex="0" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-html="true" data-bs-placement="right" data-bs-title="Detalle del equipo"
                               data-bs-content="<div><b>Serie:</b> {{ r.serie|default:'—'|force_escape|force_escape }}</div><div><b>Maestro:</b> {% if r.teacher_name %}{{ r.teacher_name|force_escape|force_escape }}{% elif r.computadora %}{{ r.computadora.asignado_a|default:'—'|force_escape|force_escape }}{% else %}—{% endif %}</div><div><b>Grado:</b> {% if r.grade %}{{ r.grade|force_escape|force_escape }}{% elif r.computadora %}{{ r.computadora.grado|default:'—'|force_escape|force_escape }}{% else %}—{% endif %}</div>">{{ r.model|default:"—" }} <i class="ti ti-info-circle text-muted"></i></span></td>
-                        <td>{{ r.tipo_falla|default:"—" }}</td>
+                        <td>{% if r.tipo_falla %}{{ r.tipo_falla.nombre }}{% else %}—{% endif %}</td>
                         <td data-order="{{ r.date|date:'Y-m-d' }}">{{ r.date|date:"d/m/Y" }}</td>
                         <td>
                           {% if r.status == "Completado" %}<span class="badge bg-success-lt text-success"><i class="ti ti-circle-check me-1"></i>Completado</span>

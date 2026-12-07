@@ -26,7 +26,6 @@ MODULOS = {
     'cfp': ('academico', 'CFP', 'school'),
     # Administración
     'reloj': ('admin', 'Reloj', 'schedule'),
-    'contabilidad': ('admin', 'Contabilidad', 'account_balance'),
     'mantenimiento_mecanico': ('admin', 'Mantenimiento mecánico', 'local_gas_station'),
     'sponsors': ('admin', 'Sponsors', 'volunteer_activism'),
     # Sistema

@@ -32,6 +32,7 @@ _MODULO_LABEL = {
     # <--- hecho por claude code: si no, el toast mostraba "Notas_parcial"
     'notas_parcial': 'Notas de Parcial',
     'salidas_bano':  'Salidas al Baño',
+    'seguridad':     'Seguridad',   # <--- hecho por claude code (24-nov-2026): avisos de acceso
 }
 
 

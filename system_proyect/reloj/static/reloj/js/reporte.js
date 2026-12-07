@@ -170,7 +170,10 @@ $(function(){
   renderPermisoCells();
 
   // Cargar balance de vacaciones
+  /* <--- hecho por claude code (26-nov-2026): a los DOCENTES las vacaciones les cuentan sábado y domingo (días calendario) */
+  let vacDocente = false;
   function fetchVacBalance(empCode) {
+    vacDocente = false;
     $('#perm-vac-loading').removeClass('d-none');
     $('#perm-vac-sin-cfg, #perm-vac-cards').addClass('d-none');
     fetch(URL_VAC_BALANCE + '?emp_code=' + encodeURIComponent(empCode))
@@ -178,6 +181,8 @@ $(function(){
       .then(function(data){
         $('#perm-vac-loading').addClass('d-none');
         if (!data.ok) return;
+        vacDocente = !!data.es_docente;
+        calcularDias();
         if (!data.tiene_config) { $('#perm-vac-sin-cfg').removeClass('d-none'); return; }
         $('#perm-vac-cards').removeClass('d-none');
         const disp = data.dias_disponibles;
@@ -215,7 +220,10 @@ $(function(){
     return Math.round((e - d) / 86400000) + 1;
   }
 
+  function esVacDocente() { return vacDocente && $('#perm-tipo').val() === 'vacaciones_dias'; }
+
   function usarCalendario() {
+    if (esVacDocente()) return true;
     const subtipo = $('#perm-subtipo-enf').val();
     if (subtipo === 'enfermedad_maternidad') return true;
     if (subtipo === 'enfermedad_incapacidad') {
@@ -236,7 +244,8 @@ $(function(){
     if (fi && ff && ff >= fi) {
       const calendario = usarCalendario();
       const dias = calendario ? diasCalendario(fi, ff) : diasHabiles(fi, ff);
-      const etiqueta = calendario ? 'día(s) calendario' : 'día(s) hábil(es)';
+      const etiqueta = esVacDocente() ? 'día(s) calendario (docente: incluye sábado y domingo)'
+                     : calendario ? 'día(s) calendario' : 'día(s) hábil(es)';
       if (modoActual() === 'horas') {
         $('#perm-horas').val(dias * 8);
         $('#perm-dias-hint').text('Calculado: ' + (dias * 8) + ' hora(s) — ' + etiqueta);

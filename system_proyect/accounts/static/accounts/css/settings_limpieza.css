@@ -5,3 +5,9 @@
 .lp-ico{flex:0 0 2.4rem;height:2.4rem;border-radius:.5rem;display:grid;place-items:center;font-size:1.25rem;color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
 .lp-txt{flex:1;min-width:0}
 .lp-n{flex:0 0 auto}
+
+/* <--- hecho por claude code (07-dic-2026): ventana de Restaurar */
+.lp-kpi { border: 1px solid var(--tblr-border-color, #e6e7e9); border-radius: 10px; padding: .6rem .75rem; text-align: center; }
+.lp-kpi-n { font-size: 1.5rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lp-r-tabla { max-height: 16rem; overflow-y: auto; }
+.lp-r-tabla td.text-end, .lp-r-tabla th.text-end { font-variant-numeric: tabular-nums; }

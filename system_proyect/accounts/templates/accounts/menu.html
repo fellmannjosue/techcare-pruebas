@@ -569,7 +569,7 @@
           </div>
           <div class="text-muted small mt-1" id="mant-area-hint">
             <span id="mant-hint-all">
-              Bloquea <strong>todos los usuarios</strong> incluyendo staff. Solo el superadmin queda exento.
+              Bloquea <strong>todos los usuarios</strong> incluyendo staff. Solo quedan exentos el superadmin, el super staff (glorenzo, ylagos y yzavala) mcarias (staff con excepción) y la cuenta de auditoría.
             </span>
             <span id="mant-hint-bilingue" style="display:none">
               Solo bloquea usuarios con el grupo <strong>maestros_bilingue</strong>. Staff y Colegio acceden normalmente.
@@ -578,8 +578,7 @@
               Solo bloquea usuarios con el grupo <strong>maestros_colegio</strong>. Staff y Bilingüe acceden normalmente.
             </span>
             <span id="mant-hint-staff" style="display:none">
-              Solo bloquea usuarios <strong>staff</strong>. Excepción permanente:
-              <code>yzavala@ana-hn.org</code> y <code>glorenzo@ana-hn.org</code>.
+              Solo bloquea usuarios <strong>staff</strong>. Nunca se bloquea al super staff (glorenzo, ylagos y yzavala) ni a mcarias (staff con excepción) ni a la cuenta de auditoría.
             </span>
           </div>
         </div>
@@ -617,7 +616,7 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {% for u in todos_usuarios %}
+                  {% for u in mant_usuarios %}
                   {% if not u.is_superuser %}
                   <tr class="mant-fila"
                       data-nombre="{{ u.get_full_name|lower }}"
@@ -667,12 +666,10 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost-secondary" data-bs-dismiss="modal">Cerrar</button>
-        <button type="button" class="btn btn-danger" id="mant-deactivate-btn" style="display:none"
-                onclick="mantToggle()">
+        <button type="button" class="btn btn-danger" id="mant-deactivate-btn" style="display:none">
           <i class="ti ti-lock-open me-1"></i>Desactivar mantenimiento
         </button>
-        <button type="button" class="btn btn-warning" id="mant-activate-btn"
-                onclick="mantToggle()">
+        <button type="button" class="btn btn-warning" id="mant-activate-btn" disabled>
           <i class="ti ti-lock me-1"></i>Activar mantenimiento
         </button>
       </div>
@@ -685,7 +682,7 @@
      data-csrf="{{ csrf_token }}"
      data-url-estado-mantenimiento="{% url 'estado_mantenimiento' %}"
      data-url-toggle-mantenimiento="{% url 'toggle_mantenimiento' %}"></div>
-<script src="{% static 'accounts/js/menu.js' %}?v=21"></script>
+<script src="{% static 'accounts/js/menu.js' %}?v=22"></script>
 {% if tc_offline_beta %}<link rel="stylesheet" href="{% static 'css/tc_offline_beta.css' %}?v=1"><script src="{% static 'js/tc_offline_beta.js' %}?v=1"></script>{% endif %}{# <--- hecho por claude code (12-nov-2026): modo sin conexión (beta), solo superusuario #}
 {% endif %}
 

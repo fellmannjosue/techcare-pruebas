@@ -45,6 +45,11 @@
                 {% endif %}
               {% endfor %}
             {% endif %}
+            {% if request.GET.next == '/accounts/settings/usuarios/crear/' %}{# <--- hecho por claude code (04-dic-2026): aviso del enlace Crear usuario #}
+            <div class="alert alert-info py-2 mb-3" role="alert">
+              <i class="ti ti-user-plus me-1"></i>Para crear un usuario, inicia sesión con tu cuenta de administrador. Al entrar se abre directo el formulario de <strong>Nuevo usuario</strong>.
+            </div>
+            {% endif %}
             {% if show_checkbox_hint %}
             <div id="checkboxHintServer" style="display:none;" data-show="1"></div>
             {% endif %}
@@ -79,6 +84,7 @@
             {% else %}
             <form id="loginForm" method="post" novalidate>
               {% csrf_token %}
+              {% if request.GET.next %}<input type="hidden" name="next" value="{{ request.GET.next }}">{% endif %}{# <--- hecho por claude code (04-dic-2026): para el enlace Crear usuario #}
 
               <div class="mb-3">
                 <label for="usernameShort" class="form-label d-flex justify-content-between align-items-center">
@@ -140,8 +146,17 @@
               </button>
             </form>
 
-            {# <--- hecho por claude code (seguridad): sin "Crear cuenta" en el login; el registro es admin-only #}
-            <div class="d-flex justify-content-center align-items-center mt-4 pt-3 border-top">
+            {# <--- hecho por claude code (04-dic-2026): «Crear usuario» vuelve al login (pedido del usuario); lleva a la pantalla de admin, que exige sesión de administrador #}
+            <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+              {% if registro_abierto %}
+              <a href="{% url 'register_maestro' %}" class="text-muted small">
+                <i class="ti ti-user-plus me-1"></i>Crear usuario
+              </a>
+              {% else %}{# <--- hecho por claude code (07-dic-2026): con «Crear usuarios nuevos» apagado el enlace queda desactivado #}
+              <span class="text-muted small opacity-50" aria-disabled="true" title="La creación de usuarios está desactivada">
+                <i class="ti ti-user-off me-1"></i>Crear usuario
+              </span>
+              {% endif %}
               <a href="{% url 'password_reset' %}" class="text-muted small">
                 <i class="ti ti-key me-1"></i>Olvidé mi contraseña
               </a>

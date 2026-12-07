@@ -105,7 +105,6 @@ INSTALLED_APPS = [
     'salidas_bano',
     'ingresos_notas',  # <--- hecho por claude code: ingreso de notas al sistema academico
     'desarrollo',  # <--- hecho por claude code: Gestión de Desarrollo (requerimientos/proyectos)
-    'contabilidad',  # <--- hecho por claude code: Programa de Contabilidad (TC-PRY-0002)
     'red',  # <--- hecho por claude code: ANA Network Manager (IPAM/documentación de red) — Fase 1
     'datashow',   # <--- hecho por claude code (03-nov-2026): Solicitud/reserva de DataShow con calendario y autorización
     'asistente',  # <--- hecho por claude code (26-oct-2026; producción 06-nov-2026): asistente IA (Claude)
@@ -245,40 +244,7 @@ DATABASES = {
 
 }
 
-# <--- hecho por claude code: alias INDEPENDIENTE para el Inventario institucional en
-# SQL Server (base Test2). Es SOLO LECTURA; su capa de acceso vive en
-# contabilidad/sqlserver_inventory. Usa variables propias INV_TEST2_DB_* (por ahora sus
-# valores pueden corresponder a admin2: si no están definidas, caen a las MSSQL_TEST2_*
-# ya existentes). NO reutiliza el alias padres_sqlserver.
-# - extra_params fija el APP name que identifica la app/ambiente en la auditoría SQL.
-# - Encrypt/TrustServerCertificate SOLO si el DBA define la política (sin valores asumidos).
-_inv_extra_params = 'APP=ANA-Inventario-Python-Test2'
-if os.getenv('INV_TEST2_ENCRYPT'):
-    _inv_extra_params += ';Encrypt=' + os.getenv('INV_TEST2_ENCRYPT')
-if os.getenv('INV_TEST2_TRUST_CERT'):
-    _inv_extra_params += ';TrustServerCertificate=' + os.getenv('INV_TEST2_TRUST_CERT')
-
-DATABASES['inventario_test2'] = {
-    'ENGINE': 'mssql',
-    'NAME': os.getenv('INV_TEST2_DB_NAME') or os.getenv('MSSQL_TEST2_DB_NAME', 'Test2'),
-    'USER': os.getenv('INV_TEST2_DB_USER') or os.getenv('MSSQL_TEST2_DB_USER', 'admin2'),
-    'PASSWORD': os.getenv('INV_TEST2_DB_PASSWORD') or os.getenv('MSSQL_TEST2_DB_PASSWORD'),
-    'HOST': os.getenv('INV_TEST2_DB_HOST') or os.getenv('MSSQL_TEST2_DB_HOST', '192.168.10.2'),
-    'PORT': os.getenv('INV_TEST2_DB_PORT') or os.getenv('MSSQL_TEST2_DB_PORT', '1433'),
-    'OPTIONS': {
-        'driver': os.getenv('INV_TEST2_ODBC_DRIVER') or os.getenv('MSSQL_ODBC_DRIVER', 'ODBC Driver 17 for SQL Server'),
-        'extra_params': _inv_extra_params,
-    },
-}
-
-# <--- hecho por claude code: router que BLINDA el alias inventario_test2 contra migraciones
-# (jamás se crean/alteran objetos Django ni institucionales dbo.tblInv* en Test2).
-DATABASE_ROUTERS = ['contabilidad.db_router.InventarioTest2Router']
-
-# <--- hecho por claude code: la tarjeta "Inventario institucional (SQL Server)" del hub de
-# Inventario NO se muestra hasta autorización explícita. Se enciende con
-# INV_TEST2_MOSTRAR_TARJETA=1 en el .env (por defecto apagada).
-INVENTARIO_SQL_TARJETA = os.getenv('INV_TEST2_MOSTRAR_TARJETA', '0') == '1'
+# <--- hecho por claude code (03-dic-2026): se eliminó la app contabilidad y su alias inventario_test2 (pedido del usuario; respaldo en /home/admin2/backups/app_contabilidad_eliminada_20261203/)
 
 # <--- hecho por claude code: qué base usa "Notas Mitad de Parcial". Se cambia con
 # la variable de entorno NOTAS_PARCIAL_DB=academico_real (sin tocar código) en
@@ -469,6 +435,10 @@ CONSTANCE_CONFIG = {
         'Fecha y hora de fin del mantenimiento (formato YYYY-MM-DDTHH:MM). Vacío = sin límite.',
         str,
     ),
+    # <--- hecho por claude code (01-dic-2026): área y usuarios del bloqueo por formulario ANTES de activar el mantenimiento
+    'MAINTENANCE_AUDIENCIA_PREVIA': (
+        '', 'Uso interno (JSON): área y usuarios que se restauran al desactivar el mantenimiento.', str,
+    ),
     'MAINTENANCE_BLOCKED_USERS': (
         '',
         'Emails bloqueados específicamente (separados por coma). Si hay valores, SOLO esos usuarios ven el mantenimiento.',
@@ -534,6 +504,7 @@ CONSTANCE_CONFIG_FIELDSETS = {
             'MAINTENANCE_MESSAGE',
             'MAINTENANCE_END_TIME',
             'MAINTENANCE_BLOCKED_USERS',
+            'MAINTENANCE_AUDIENCIA_PREVIA',
             'MAINTENANCE_MODULES',
         ),
         'collapse': False,

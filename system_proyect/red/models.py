@@ -35,7 +35,27 @@ class Campus(AuditModel):
         return self.nombre
 
 
-class Edificio(AuditModel):
+class CodigoAutoMixin:
+    """<--- hecho por claude code (26-nov-2026): código automático correlativo (ED-01, UB-01, GB-01…). Si el campo
+    llega vacío se asigna el siguiente libre de su prefijo; el que ya tenía un registro no cambia."""
+    PREFIJO_CODIGO = ''
+
+    @classmethod
+    def siguiente_codigo(cls):
+        import re
+        pat = re.compile(re.escape(cls.PREFIJO_CODIGO) + r'-(\d+)')
+        nums = [int(m.group(1)) for c in cls.objects.values_list('codigo', flat=True)
+                if (m := pat.fullmatch(c or ''))]
+        return f'{cls.PREFIJO_CODIGO}-{(max(nums) if nums else 0) + 1:02d}'
+
+    def save(self, *args, **kwargs):
+        if not self.codigo:
+            self.codigo = self.siguiente_codigo()
+        super().save(*args, **kwargs)
+
+
+class Edificio(CodigoAutoMixin, AuditModel):
+    PREFIJO_CODIGO = 'ED'
     campus = models.ForeignKey(Campus, on_delete=models.PROTECT, related_name='edificios')
     codigo = models.CharField(max_length=30, blank=True)
     nombre = models.CharField(max_length=120)
@@ -43,6 +63,9 @@ class Edificio(AuditModel):
     coord_x = models.FloatField(null=True, blank=True)   # posición opcional en el plano
     coord_y = models.FloatField(null=True, blank=True)
     color = models.CharField(max_length=7, default='#206bc4', verbose_name='Color (diagramas)')
+    # <--- hecho por claude code (27-nov-2026): área a la que pertenece el edificio (paso 2 del registro de infraestructura)
+    AREAS = (('colegio', 'Colegio'), ('bilingue', 'Bilingüe'), ('admin', 'Edificio Admin'), ('vocacional', 'Vocacional'))
+    area = models.CharField(max_length=12, choices=AREAS, blank=True, default='', verbose_name='Área')
     activo = models.BooleanField(default=True)
 
     class Meta:
@@ -55,7 +78,9 @@ class Edificio(AuditModel):
         return self.nombre
 
 
-class Ubicacion(AuditModel):
+
+class Ubicacion(CodigoAutoMixin, AuditModel):
+    PREFIJO_CODIGO = 'UB'   # <--- hecho por claude code (26-nov-2026)
     TIPOS = (
         ('piso', 'Piso'), ('oficina', 'Oficina'), ('aula', 'Aula'),
         ('laboratorio', 'Laboratorio'), ('datacenter', 'Datacenter'),
@@ -80,7 +105,8 @@ class Ubicacion(AuditModel):
         return self.nombre
 
 
-class Gabinete(AuditModel):
+class Gabinete(CodigoAutoMixin, AuditModel):
+    PREFIJO_CODIGO = 'GB'   # <--- hecho por claude code (26-nov-2026)
     ubicacion = models.ForeignKey(Ubicacion, on_delete=models.PROTECT, related_name='gabinetes')
     codigo = models.CharField(max_length=30, blank=True)
     nombre = models.CharField(max_length=120)
@@ -218,6 +244,13 @@ class Device(AuditModel):
     garantia = models.CharField(max_length=120, blank=True)
     fotografia = models.ImageField(upload_to='red/dispositivos/', null=True, blank=True)
     observaciones = models.TextField(blank=True)
+    # <--- hecho por claude code (26-nov-2026): equipo del INVENTARIO que este dispositivo refleja (se sincroniza la IP en los
+    # dos sentidos; ver red/sync_inventario.py). Vacío = registrado a mano en Red.
+    ORIGENES = (('computadora', 'Inventario · Computadora'), ('televisor', 'Inventario · Televisor'),
+                ('router', 'Inventario · Router'))
+    origen_inventario = models.CharField('Origen', max_length=12, choices=ORIGENES, blank=True, default='',
+                                         editable=False)
+    origen_id = models.PositiveIntegerField(null=True, blank=True, editable=False)
 
     # <--- hecho por claude code: posición del nodo en el editor de topología (Cytoscape)
     topo_x = models.FloatField(null=True, blank=True, editable=False)
@@ -233,6 +266,9 @@ class Device(AuditModel):
     class Meta:
         db_table = 'red_dispositivo'
         ordering = ['nombre']
+        # origen_id es NULL en los registrados a mano: MySQL admite varios NULL en un índice único
+        constraints = [models.UniqueConstraint(fields=['origen_inventario', 'origen_id'],
+                                               name='red_dispositivo_origen_unico')]
         verbose_name = 'Dispositivo'
         verbose_name_plural = 'Dispositivos'
 

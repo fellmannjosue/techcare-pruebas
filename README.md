@@ -2,10 +2,10 @@
 
 Sistema web desarrollado en Django para la **Asociación Nuevo Amanecer (ANA)**. Centraliza la gestión de tickets, asistencia, conducta estudiantil, inventario, citas, enfermería, agendas docentes, notas parciales, finanzas y calculadoras internas.
 
-- **Versión del sistema:** 7.10.0 (ver *Novedades* en el pie de página de la app)
+- **Versión del sistema:** 8.4.1 (ver *Novedades* en el pie de página de la app)
 - **URL de producción:** https://servicios.ana-hn.org:437
 - **Servidor:** Apache + mod_wsgi
-- **Stack:** Django 6.0.5 · Python 3.13.3 · MySQL + SQL Server
+- **Stack:** Django 6.0.11 · Python 3.13.3 · MySQL + SQL Server
 - **UI:** Tabler UI v1.0.0-beta19 + Tabler Icons Webfont v3.11.0
 - **Admin:** Unfold Admin Theme
 
@@ -14,6 +14,33 @@ Sistema web desarrollado en Django para la **Asociación Nuevo Amanecer (ANA)**.
 ## Novedades recientes
 
 > El detalle por versión se genera automáticamente en `core/changelog.json` (comando `manage.py gen_changelog`, disparado por el hook `post-commit`) y se muestra a cada usuario en una ventana la primera vez que entra tras un cambio de versión. Ver *"Versionado y novedades"* más abajo.
+
+### v8.4.1 — Restaurar respaldos de módulos y «Volver a mi cuenta» desde el modo auditoría (07-dic-2026, release menor)
+
+- **Configuración → Respaldo y limpieza · Restaurar** (`core/limpieza_modulos.py`: `analizar`, `restaurar`, `guardar_subido`): botón «Restaurar» en cada respaldo y paso 3 para **subir un ZIP** descargado antes (queda marcado «Subido» y solo sirve para restaurar, nunca para limpiar). Antes de confirmar se ve el análisis por tabla (`settings/limpieza/analizar/`, JSON): qué se agregaría, qué ya existe y cuántos archivos se copiarían. Confirmación con contraseña + frase `RESTAURAR`. Solo **agrega los registros que faltan** (no pisa ni duplica), todo en una transacción; rechaza entero un ZIP con tablas ajenas a los módulos de limpieza; los archivos vuelven a `media/` solo si no existen y sin extensiones peligrosas. Bitácora: `limpieza_subida` / `limpieza_restaurar` / `limpieza_rechazo`. Pruebas en `core/tests_limpieza.py` (`RestaurarTests`).
+- **Modo auditoría**: `core/js/auditoria.js` (v3) ya no deshabilita el botón «Volver a mi cuenta» cuando el superusuario entró como el auditor.
+
+### v8.4.0 — Crear cuenta desde el login, dependencias seguras, diésel con totales redondeados, hoja de compensatorio (beta) y retiro de la app Contabilidad (07-dic-2026)
+
+- **Crear cuenta desde el login** (`register_maestro`, ahora `@login_not_required`): el enlace «Crear usuario» abre el formulario sin sesión SOLO si el interruptor constance `REGISTRO_USUARIOS_ACTIVO` está encendido (si no, el enlace sale gris y la página no muestra el formulario). Sin sesión: correo en la lista blanca `CorreoInstitucional`, solo cuentas de docente/instructor (grupos delegables, sin staff), 10 intentos por IP y hora, sin lista de correos ni contraseña en el correo, y evento `registro_publico` en la bitácora de seguridad. Con sesión de administrador funciona como antes.
+- **Dependencias** (Dependabot, 68 alertas): Pillow 13.0.0, WeasyPrint 70.0, Django 6.0.11, DRF 3.18.3, PyJWT 2.15.1, brotli, anyio, certifi, sqlparse, httpx2/httpcore2 (fijadas en `requirements.txt`) e `idna` 3.20. `pip_audit` sin vulnerabilidades.
+- **Mantenimiento Mecánico**: el diésel se registra con décimas, pero el **TOTAL** y el **Consumo por maquinaria** del reporte de diésel van en galones enteros (`_por_equipo(redondear=)`; ,5 sube). El pie «Generado el…» de los 5 PDF va en el margen de cada hoja (`position: running(pie)`), y el responsable del reporte ya no se pierde por mayúsculas distintas (`_responsable_firma`). «Responsable (firma)» de las entregas es una lista agregable (`ResponsableFirma`).
+- **Reloj · Control Compensatorio**: hoja «Cálculo compensatorio <año>» por empleado en **beta** (`CompensatorioHoja`, mig reloj 0072, no toca lo oficial); tab *Detalle horas trabajadas*: los permisos compensatorios **restan** de las horas hechas.
+- **Mantenimiento**: «Fichas PDF (todas)» ya no se cae por tiempo (fotos reducidas en memoria y en binario; el original no se toca).
+- **Modo mantenimiento**: cuentas que nunca se bloquean (`SIEMPRE_EXENTOS` en `core/middleware.py`) y no salen en la lista; «Volver a mi cuenta» funciona cuando el superusuario entró como el auditor.
+- **App `contabilidad` eliminada** (no se va a usar): código, 16 tablas, grupos, menús, alias `inventario_test2` y router. La contabilidad de **CFP** sigue intacta. Respaldo en `/home/admin2/backups/app_contabilidad_eliminada_20261203/`. También se borraron las 12 tablas `citas_*` que sobraban.
+
+### v8.3.0 — Red: registro de infraestructura, escáner de gabinetes, rack en 3D y PDF; Reloj y Mantenimiento; app de escritorio 8.2.0 (30-nov-2026)
+
+- **Red · Registrar infraestructura** (`/red/ubicaciones/registrar/`, `ubicacion_registro`): un solo formulario por pasos (Campus → **Área** → Edificio → Ubicación → Gabinete → switches, equipos y enlaces; `red/registro_switches.py`). Códigos automáticos `ED-01`/`UB-01`/`GB-01`. El lápiz de ubicación o gabinete abre el registro con su rack y lo ya registrado. `Edificio.area` (mig red 0023).
+- **Red · Escáner de gabinetes con IA** (`red/escaner.py`): hasta 5 fotos (frente y atrás) para prellenar el formulario; nada se guarda sin revisión. Vista 3D durante y después del escaneo. Textos técnicos con corrector IA (`ia_corrector.js`, contexto `tecnico`).
+- **Red · Rack**: mismo dibujo en el registro y en «Ver rack» (equipos sobre bandejas, «Poner equipo encima», Frente/Atrás) y **PDF** (`/red/gabinete/<pk>/rack/pdf/`: las dos caras, foto y lista de equipos). Racks, Dispositivos, Switches y Enlaces quedan como tablas.
+- **Red · Eliminar** edificio, ubicación o gabinete con todo su contenido (`_borrar_infra`; conserva los equipos con IP o enlaces) y confirmaciones dentro de la página (`confirmar.js`, `TC_RED_CONFIRMAR` / `data-confirmar`).
+- **Inventario ↔ Red** (`red/sync_inventario.py`): computadoras, televisores y routers con IP válida aparecen en Red → Dispositivos y la IP se sincroniza en los dos sentidos (mig red 0022; `sincronizar_inventario_red --verificar` simula). `ping_red` no avisa por computadoras, laptops ni televisores.
+- **Reloj**: las vacaciones de los **docentes** cuentan sábado y domingo; el buscador del Reporte de Permisos despliega los empleados; tab **Detalle horas trabajadas** (día por día, fecha de término y Excel).
+- **Mantenimiento**: las fichas de computadoras se clasifican por **tipo de falla** (también PDF/Excel) y en las fichas de computadora e impresora el **nombre del maestro va sobre la línea de firma** si no hay firma digital.
+- **Configuración** (superusuario): Actividad con salida, duración, filtros e **intentos fallidos**; bitácoras de acceso imborrables y avisos de acceso (mig accounts 0021). **Respaldo y limpieza**: las marcas de los reportes ya no cancelan la limpieza (`_intermedias`, `core/tests_limpieza.py`) y se retiraron las fichas de Servicio Técnico.
+- **App de escritorio 8.2.0**: Electron 45, una sola ventana, enlaces externos protegidos y actualizaciones por HTTPS (`/app-escritorio/`) al abrir y cada 4 horas.
 
 ### v8.2.0 — Reloj (año laboral, horas trabajadas manuales, fecha de corte), reportes de Mantenimiento e Inventario, laboratorios, Seguridad por área y bloqueo por formulario según el área (17-nov-2026)
 

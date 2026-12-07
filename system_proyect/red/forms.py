@@ -36,6 +36,18 @@ def _proteger_archivo(form, campo, nombre_url):
         w.url_vista = reverse(nombre_url, args=[form.instance.pk])
 
 
+def _codigo_auto(form):
+    """<--- hecho por claude code (26-nov-2026): el código lo pone el sistema (ED-01, UB-01, GB-01…), no se escribe."""
+    f = form.fields.get('codigo')
+    if f is None:
+        return
+    f.disabled = True
+    f.required = False
+    f.label = 'Código (automático)'
+    if not form.instance.pk:
+        f.widget.attrs['placeholder'] = f'Se asigna al guardar: {form._meta.model.siguiente_codigo()}'
+
+
 class BootstrapMixin:
     """Aplica clases Bootstrap a todos los campos (para no repetir widgets)."""
     def __init__(self, *a, **k):
@@ -150,8 +162,12 @@ class CampusForm(BootstrapMixin, forms.ModelForm):
 class EdificioForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Edificio
-        fields = ['campus', 'codigo', 'nombre', 'descripcion', 'color', 'activo']
+        fields = ['campus', 'area', 'codigo', 'nombre', 'descripcion', 'color', 'activo']
         widgets = {'color': forms.TextInput(attrs={'type': 'color', 'class': 'form-control form-control-color'})}
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        _codigo_auto(self)
 
 
 class UbicacionForm(BootstrapMixin, forms.ModelForm):
@@ -163,6 +179,7 @@ class UbicacionForm(BootstrapMixin, forms.ModelForm):
         super().__init__(*a, **k)
         if self.instance.pk:
             self.fields['padre'].queryset = Ubicacion.objects.exclude(pk=self.instance.pk)
+        _codigo_auto(self)
 
 
 class GabineteForm(BootstrapMixin, forms.ModelForm):
@@ -174,6 +191,34 @@ class GabineteForm(BootstrapMixin, forms.ModelForm):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         _proteger_archivo(self, 'fotografia', 'red:gabinete_foto')   # <--- hecho por claude code (seguridad 05-nov-2026)
+        _codigo_auto(self)
+
+
+# <--- hecho por claude code (26-nov-2026): partes del formulario ÚNICO «Registrar ubicación» (sin el padre: lo elige el paso anterior)
+class CampusSubForm(CampusForm):
+    class Meta(CampusForm.Meta):
+        fields = ['nombre', 'descripcion', 'direccion']
+
+
+class EdificioSubForm(EdificioForm):
+    class Meta(EdificioForm.Meta):
+        fields = ['codigo', 'nombre', 'descripcion', 'color']
+
+
+class UbicacionSubForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Ubicacion
+        fields = ['tipo', 'padre', 'codigo', 'nombre', 'descripcion', 'responsable']
+        labels = {'padre': 'Dentro de (opcional)'}
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        _codigo_auto(self)
+
+
+class GabineteSubForm(GabineteForm):
+    class Meta(GabineteForm.Meta):
+        fields = ['codigo', 'nombre', 'unidades_rack', 'ups', 'observaciones', 'fotografia']
 
 
 # ── Dispositivos ───────────────────────────────────────────────────────────
@@ -238,8 +283,8 @@ class NetworkLinkForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = NetworkLink
         fields = ['nombre', 'tipo', 'dispositivo_origen', 'puerto_origen', 'dispositivo_destino',
-                  'puerto_destino', 'modo', 'vlan_nativa', 'vlans_permitidas', 'velocidad',
-                  'estado', 'es_respaldo', 'longitud_m', 'etiqueta_cable', 'fecha_validacion',
+                  'puerto_destino', 'modo', 'vlan_nativa', 'vlans_permitidas',
+                  'estado', 'es_respaldo', 'etiqueta_cable', 'fecha_validacion',   # <--- hecho por claude code (26-nov-2026): sin velocidad ni longitud (pedido del usuario; los datos guardados se conservan)
                   'observaciones']
         widgets = {'observaciones': forms.Textarea(attrs={'rows': 2}),
                    'fecha_validacion': forms.DateInput(attrs={'type': 'date'})}

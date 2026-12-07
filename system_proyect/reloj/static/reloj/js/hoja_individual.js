@@ -17,6 +17,16 @@
     var copia = fila.cloneNode(true);
     copia.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
     tbody.appendChild(copia);
+    // <--- hecho por claude code (07-dic-2026): fila que se despliega (Detalle horas trabajadas): copia también la fila
+    // del detalle con un id propio, para que el clic abra la copia y no la de la tabla original
+    var destino = fila.dataset.bsTarget && fila.nextElementSibling;
+    if (destino && destino.id && '#' + destino.id === fila.dataset.bsTarget) {
+      var det = destino.cloneNode(true);
+      det.querySelectorAll('[id]').forEach(function (el) { el.removeAttribute('id'); });
+      det.id = 'hi-' + destino.id;
+      copia.setAttribute('data-bs-target', '#' + det.id);
+      tbody.appendChild(det);
+    }
     nueva.appendChild(tbody);
     var card = document.createElement('div');
     card.className = 'card';

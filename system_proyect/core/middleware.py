@@ -23,8 +23,13 @@ _AREA_LABELS = {
     'staff':    'Staff',
 }
 
-# Staff que siempre pasan en cualquier modo
-_STAFF_EXCEPTIONS_ALL = frozenset(['yzavala@ana-hn.org', 'glorenzo@ana-hn.org'])
+# <--- hecho por claude code (01-dic-2026): cuentas que el Modo Mantenimiento NUNCA bloquea (ni el general ni el bloqueo por
+# formulario) y que no salen en su lista. Es solo una clasificación del mantenimiento: no da roles, grupos ni permisos.
+# Solo se agregan por pedido del usuario.
+SUPER_STAFF         = frozenset(['glorenzo@ana-hn.org', 'ylagos@ana-hn.org', 'yzavala@ana-hn.org'])
+STAFF_CON_EXCEPCION = frozenset(['mcarias@ana-hn.org'])
+CUENTA_AUDITORIA    = frozenset(['auditoria@ana-hn.org'])   # <--- hecho por claude code (03-dic-2026): rol Auditoría, nunca bloqueado (pedido del usuario)
+SIEMPRE_EXENTOS     = SUPER_STAFF | STAFF_CON_EXCEPCION | CUENTA_AUDITORIA
 
 
 class SoloProgressMiddleware:
@@ -62,7 +67,7 @@ def _audiencia_afectada(user, config):
     también en el bloqueo por formulario. El superusuario nunca queda afectado.
     """
     is_auth = bool(user and user.is_authenticated)
-    if is_auth and user.is_superuser:
+    if is_auth and (user.is_superuser or (user.email or '').strip().lower() in SIEMPRE_EXENTOS):
         return False
     is_staff_user = is_auth and user.is_staff
 
@@ -76,9 +81,7 @@ def _audiencia_afectada(user, config):
 
     area = getattr(config, 'MAINTENANCE_AREA', 'all')
     if area == 'staff':
-        if not is_staff_user:
-            return False
-        return (user.email or '').lower() not in _STAFF_EXCEPTIONS_ALL
+        return is_staff_user
     if area == 'all':
         return is_auth          # anónimos no se bloquean (pueden llegar al login)
     if is_staff_user:
@@ -153,20 +156,11 @@ class MaintenanceModeMiddleware:
             # el mantenimiento general esté apagado.
             return self._continuar(request, config)
 
-        # Auto-deactivar cuando se cumple el tiempo de fin
-        end_str = getattr(config, 'MAINTENANCE_END_TIME', '')
-        if end_str:
-            try:
-                if dt.datetime.now() >= dt.datetime.fromisoformat(end_str):
-                    area_actual = getattr(config, 'MAINTENANCE_AREA', 'all')
-                    config.MAINTENANCE_MODE        = False
-                    config.MAINTENANCE_END_TIME    = ''
-                    config.MAINTENANCE_BLOCKED_USERS = ''
-                    from core.views_maintenance import enviar_correo_fin
-                    enviar_correo_fin(area_actual)
-                    return self.get_response(request)
-            except (ValueError, TypeError):
-                pass
+        # Auto-desactivar cuando se cumple el tiempo de fin
+        # <--- hecho por claude code (01-dic-2026): con candado (un solo correo) y sin saltarse el bloqueo por formulario
+        from core.views_maintenance import apagar_si_vencio
+        if apagar_si_vencio(config):
+            return self._continuar(request, config)
 
         # Rutas de login/logout siempre permitidas
         ruta = request.path_info
@@ -286,6 +280,7 @@ class MaintenanceModeMiddleware:
         'bloqueado' → no entra. 'lectura' → puede ver pero no guardar (se cortan POST/PUT/DELETE).
         """
         from core.maintenance_modules import modulo_de_ruta, leer_estados, ESTADO_LABELS
+        from core.views_maintenance import leer_fin
 
         ruta = request.path_info
         if any(ruta.startswith(p) for p in _RUTAS_PERMITIDAS):
@@ -323,7 +318,7 @@ class MaintenanceModeMiddleware:
             'mod_key':        mod['key'],
             'solo_lectura':   estado == 'lectura',
             'estado_label':   ESTADO_LABELS.get(estado, estado),
-            'maint_end_time': getattr(config, 'MAINTENANCE_END_TIME', ''),
+            'maint_end_time': leer_fin(getattr(config, 'MAINTENANCE_END_TIME', '')),   # <--- hecho por claude code (01-dic-2026): fecha legible
             'inicio_url':     inicio,
         }, status=503)
 
@@ -353,7 +348,28 @@ class SesionInactividadMiddleware:
                 request.session.set_expiry(self.minutos() * 60)
             except Exception:
                 pass
+            self._anotar_actividad(request)
         return response
+
+    @staticmethod
+    def _anotar_actividad(request):
+        """<--- hecho por claude code (24-nov-2026): última actividad del acceso (como mucho 1 escritura cada 5 min).
+        Va DESPUÉS de la respuesta, fuera del rollback del rol Auditoría. Si la sesión caduca sola, la duración
+        del acceso se mide hasta aquí."""
+        import time
+        try:
+            pk = request.session.get('tc_acceso_id')
+            if not pk:
+                return
+            ahora = time.time()
+            if ahora - (request.session.get('tc_acceso_ping') or 0) < 300:
+                return
+            request.session['tc_acceso_ping'] = ahora
+            from django.utils import timezone
+            from accounts.models import RegistroAcceso
+            RegistroAcceso.objects.filter(pk=pk, salida__isnull=True).update(ultima_actividad=timezone.now())
+        except Exception:
+            pass
 
 
 # <--- hecho por claude code (seguridad 05-nov-2026): CANDADO GLOBAL DE SESIÓN. Antes cada vista tenía que acordarse de @login_required y un olvido la dejaba pública en internet (pasó 3 veces: enfermería, dashboard C1, PDF/QR de inventario). Ahora TODO pide sesión salvo lo marcado con @login_not_required (login, PWA, firmas por token, PNG de WhatsApp, Google Forms, formulario de tickets) y las vistas de Django REST Framework, que hacen su propia autenticación (IsAuthenticated por defecto) y responden 401/403 en vez de redirigir.

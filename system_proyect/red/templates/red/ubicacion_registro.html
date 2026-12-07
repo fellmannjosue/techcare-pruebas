@@ -1,0 +1,290 @@
+{% extends 'base_app.html' %}
+{% load static %}
+{# <--- hecho por claude code (26-nov-2026): formulario ÚNICO de Infraestructura: Campus → Edificio → Ubicación → Gabinete → Switches y enlaces #}
+{% block title %}Red · Registrar infraestructura{% endblock %}
+{% block page_pretitle %}ANA Network Manager{% endblock %}
+{% block page_title %}Registrar infraestructura{% endblock %}
+{% block back_button %}<a href="{% url 'red:ubicaciones' %}" class="btn btn-ghost-secondary"><i class="ti ti-arrow-left me-1"></i>Volver</a>{% endblock %}
+
+{% block content %}
+{% include 'red/_messages.html' %}
+<div class="row justify-content-center"><div class="col-xl-9">
+<form method="post" enctype="multipart/form-data" novalidate id="ub-form">
+  {% csrf_token %}
+  {% if errores %}<div class="alert alert-danger">{% for e in errores %}<div>{{ e }}</div>{% endfor %}</div>{% endif %}
+  <p class="text-muted">Elija lo que ya existe o cree lo nuevo en cada paso. Solo se guardan los pasos marcados como <strong>Nuevo</strong>; los demás pasos pueden quedar sin registrar.</p>
+
+  {# ── Paso 1: Campus ── #}
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">1</span><i class="ti ti-building-community me-1 text-blue"></i>Campus</h3></div>
+    <div class="card-body">
+      <select class="form-select mb-3" name="campus" id="sel-campus">
+        {% for c in campus_list %}<option value="{{ c.pk }}"{% if sel.campus == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+        <option value="nuevo"{% if sel.campus == 'nuevo' %} selected{% endif %}>+ Nuevo campus</option>
+      </select>
+      <div class="ub-nuevo" data-para="sel-campus">{% include 'red/_campos_sub.html' with form=fc %}</div>
+    </div>
+  </div>
+
+  {# ── Paso 2: Área ── #}
+  {# <--- hecho por claude code (27-nov-2026): área del edificio (Colegio, Bilingüe, Edificio Admin, Vocacional); filtra los edificios #}
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">2</span><i class="ti ti-category me-1 text-blue"></i>Área</h3></div>
+    <div class="card-body">
+      <select class="form-select" name="area" id="sel-area">
+        <option value="">— Elija el área —</option>
+        {% for v, t in areas %}<option value="{{ v }}"{% if sel.area == v %} selected{% endif %}>{{ t }}</option>{% endfor %}
+        {% if hay_sin_area or sel.area == 'sin' %}<option value="sin"{% if sel.area == 'sin' %} selected{% endif %}>Edificios aún sin área</option>{% endif %}
+      </select>
+    </div>
+  </div>
+
+  {# ── Paso 3: Edificio ── #}
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">3</span><i class="ti ti-building me-1 text-blue"></i>Edificio</h3></div>
+    <div class="card-body">
+      <select class="form-select mb-3" name="edificio" id="sel-edificio" data-filtro="sel-campus,sel-area">
+        <option value="">— Sin edificio —</option>
+        {% for e in edificios %}<option value="{{ e.pk }}" data-padre="{{ e.campus_id }}|{{ e.area|default:'sin' }}"{% if sel.edificio == e.pk|stringformat:"s" %} selected{% endif %}>{{ e.codigo }} · {{ e.nombre }}</option>{% endfor %}
+        <option value="nuevo"{% if sel.edificio == 'nuevo' %} selected{% endif %}>+ Nuevo edificio ({{ siguiente_ed }})</option>
+      </select>
+      <div class="ub-nuevo" data-para="sel-edificio">{% include 'red/_campos_sub.html' with form=fe %}</div>
+    </div>
+  </div>
+
+  {# ── Paso 3: Ubicación ── #}
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">4</span><i class="ti ti-map-pin me-1 text-blue"></i>Ubicación <span class="text-muted small fw-normal ms-1">(piso, aula, oficina, laboratorio, datacenter…)</span></h3></div>
+    <div class="card-body">
+      <select class="form-select mb-3" name="ubicacion" id="sel-ubicacion" data-filtro="sel-edificio">
+        <option value="">— Sin ubicación —</option>
+        {% for u in ubicaciones %}<option value="{{ u.pk }}" data-padre="{{ u.edificio_id }}"{% if sel.ubicacion == u.pk|stringformat:"s" %} selected{% endif %}>{{ u.codigo }} · {{ u.nombre }} ({{ u.get_tipo_display }})</option>{% endfor %}
+        <option value="nuevo"{% if sel.ubicacion == 'nuevo' %} selected{% endif %}>+ Nueva ubicación ({{ siguiente_ub }})</option>
+      </select>
+      <div class="small mb-2" id="ub-ubi-existente" hidden data-editar="{% url 'red:ubicacion_editar' 0 %}">
+        <i class="ti ti-info-circle me-1 text-blue"></i>Ubicación ya registrada.
+        <a href="#" id="ub-ubi-editar" class="ms-1"><i class="ti ti-edit me-1"></i>Editar datos (nombre, tipo, responsable)</a>
+      </div>
+      <div class="ub-nuevo" data-para="sel-ubicacion">{% include 'red/_campos_sub.html' with form=fu %}</div>
+    </div>
+  </div>
+
+  {# ── Paso 4: Gabinete ── #}
+  <div class="card mb-3">
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">5</span><i class="ti ti-server me-1 text-blue"></i>Gabinete <span class="text-muted small fw-normal ms-1">(rack)</span></h3></div>
+    <div class="card-body">
+      <select class="form-select mb-3" name="gabinete" id="sel-gabinete" data-filtro="sel-ubicacion">
+        <option value="">— Sin gabinete —</option>
+        {% for g in gabinetes %}<option value="{{ g.pk }}" data-padre="{{ g.ubicacion_id }}"{% if sel.gabinete == g.pk|stringformat:"s" %} selected{% endif %}>{{ g.codigo }} · {{ g.nombre }} ({{ g.unidades_rack }}U)</option>{% endfor %}
+        <option value="nuevo"{% if sel.gabinete == 'nuevo' %} selected{% endif %}>+ Nuevo gabinete ({{ siguiente_gb }})</option>
+      </select>
+      {# <--- hecho por claude code (26-nov-2026): con un gabinete existente: sus datos se editan aparte; aquí se agregan switches, equipos y enlaces #}
+      <div class="small mb-2" id="ub-gab-existente" hidden data-editar="{% url 'red:gabinete_editar' 0 %}" data-rack="{% url 'red:rack_view' 0 %}">
+        <i class="ti ti-info-circle me-1 text-blue"></i>Gabinete ya registrado: agregue sus switches, equipos y enlaces en el paso 6.
+        <a href="#" id="ub-gab-editar" class="ms-1"><i class="ti ti-edit me-1"></i>Editar datos (nombre, U, foto)</a>
+        <a href="#" id="ub-gab-rack" class="ms-2"><i class="ti ti-layout-list me-1"></i>Ver rack</a>
+      </div>
+      {# <--- hecho por claude code (26-nov-2026): el rack del gabinete elegido, solo lectura (se edita en «Ver rack») #}
+      <div class="ub-rack-vista ub-rack-ro mb-2" id="ub-gab-rack-vista" hidden data-url="{% url 'red:gabinete_rack_json' 0 %}">
+        <div class="d-flex justify-content-center mb-1">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Cara del rack">
+            <button type="button" class="btn btn-primary" data-ro-cara="frente">Frente <span class="badge bg-white text-primary ms-1" data-ro-cuenta="frente">0</span></button>
+            <button type="button" class="btn btn-outline-primary" data-ro-cara="atras">Atrás <span class="badge bg-primary-lt text-primary ms-1" data-ro-cuenta="atras">0</span></button>
+          </div>
+        </div>
+        <div class="rack-wrap"><div class="rack-ruler" id="ub-ro-ruler"></div><div class="rack-body" id="ub-ro-body"></div></div>
+        <div class="small text-muted text-center" id="ub-ro-resumen"></div>
+      </div>
+      <div class="ub-nuevo" data-para="sel-gabinete">
+        {% include 'red/_campos_sub.html' with form=fg omitir='fotografia' %}
+        {# <--- hecho por claude code (26-nov-2026): escáner con IA: foto → U totales + equipos; si falla, ingreso manual #}
+        <div class="ub-escaner border rounded p-3 mt-3" id="ub-escaner" data-url="{% url 'red:gabinete_escanear' %}" data-ia="{% if ia_disponible %}1{% else %}0{% endif %}">
+          <div class="fw-semibold mb-1"><i class="ti ti-scan me-1 text-purple"></i>Escanear el gabinete</div>
+          <div class="text-muted small mb-2">Puede subir <strong>varias fotos</strong> del mismo gabinete (hasta 5): una de frente completo con la puerta abierta y otras de cerca para que se lean las etiquetas, o la parte de arriba y la de abajo por separado. A cada foto puede escribirle qué muestra (por ejemplo «parte de atrás del rack») para que la IA la interprete bien. La IA las combina en una sola lista; usted la revisa antes de guardar.</div>
+          {# <--- hecho por claude code (26-nov-2026): varias fotos para el escaneo; la 1.ª se guarda como fotografía del gabinete #}
+          <div class="d-none" id="ub-foto-principal">{{ fg.fotografia }}</div>
+          {% for e in fg.fotografia.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <div class="row g-2 align-items-end">
+            <div class="col-md-6">
+              <label class="form-label" for="ub-fotos">Fotos del gabinete</label>
+              <input type="file" class="form-control" id="ub-fotos" accept="image/jpeg,image/png,image/webp" multiple>
+            </div>
+            <div class="col-md-6 d-flex gap-2 flex-wrap">
+              <button type="button" class="btn btn-purple" id="ub-btn-escanear"{% if not ia_disponible %} disabled title="La IA no está configurada en el servidor"{% endif %}><i class="ti ti-sparkles me-1"></i>Escanear con IA</button>
+              <button type="button" class="btn btn-outline-secondary" id="ub-btn-manual"><i class="ti ti-keyboard me-1"></i>Ingreso manual</button>
+            </div>
+          </div>
+          <div class="d-flex flex-column gap-2 mt-2" id="ub-fotos-lista"></div>
+          {# <--- hecho por claude code (26-nov-2026): indicaciones generales para la IA (además de la nota de cada foto) #}
+          <div class="mt-2">
+            <label class="form-label small mb-1" for="ub-indicaciones">Indicaciones para la IA <span class="text-muted fw-normal">(opcional)</span></label>
+            <textarea class="form-control form-control-sm" id="ub-indicaciones" rows="2" maxlength="500" placeholder="Ej.: es un rack abierto de 42 U; los equipos de abajo son NVR Hikvision; ignore el monitor del escritorio."></textarea>
+          </div>
+          <div class="mt-2 small" id="ub-escaner-estado" role="status" aria-live="polite"></div>
+          {# <--- hecho por claude code (26-nov-2026): animación de escaneo (anillo que gira y recorre la foto) mientras la IA analiza #}
+          <div class="ub-scan" id="ub-scan" hidden aria-hidden="true">
+            <div class="ub-scan-marco">
+              <div class="ub-scan-piso"></div>
+              <div class="ub-scan-losa" id="ub-scan-losa"><img id="ub-scan-img" alt=""><img class="ub-scan-capa ub-scan-capa1" alt=""><img class="ub-scan-capa ub-scan-capa2" alt=""></div>
+              <div class="ub-scan-tinte"></div>
+              <div class="ub-scan-rejilla"></div>
+              <div class="ub-scan-anillo"><div class="ub-scan-haz"></div><div class="ub-scan-aro"></div><div class="ub-scan-aro ub-scan-aro2"></div></div>
+              <span class="ub-scan-esq ub-tl"></span><span class="ub-scan-esq ub-tr"></span><span class="ub-scan-esq ub-bl"></span><span class="ub-scan-esq ub-br"></span>
+              <div class="ub-scan-hud ub-scan-hud-arriba"><span class="ub-scan-punto"></span>ESCANEANDO GABINETE</div>
+              <div class="ub-scan-hud ub-scan-hud-abajo" id="ub-scan-hud">FOTO 1/1</div>
+            </div>
+          </div>
+
+          {# <--- hecho por claude code (26-nov-2026): rack 3D que se arma con el resultado del escaneo (se gira arrastrando) #}
+          <div class="ub-r3" id="ub-r3" hidden>
+            <div class="ub-r3-cab">
+              <span class="ub-r3-titulo"><span class="ub-scan-punto"></span>RACK 3D · RESULTADO DEL ESCANEO</span>
+              <div class="ub-r3-botones">
+                <button type="button" data-r3="frente">Frente</button>
+                <button type="button" data-r3="atras">Atrás</button>
+                <button type="button" data-r3="girar">Girar</button>
+                <button type="button" data-r3="cerrar" aria-label="Ocultar rack 3D">✕</button>
+              </div>
+            </div>
+            <div class="ub-r3-escena" id="ub-r3-escena"><div class="ub-r3-rack" id="ub-r3-rack"></div></div>
+            <div class="ub-r3-pie" id="ub-r3-pie"></div>
+          </div>
+
+          <div id="ub-equipos" class="mt-3" hidden>
+            {# <--- hecho por claude code (26-nov-2026): vista del rack en vivo; la tabla queda como opción «Ver como lista» #}
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <div class="fw-semibold">Vista del rack <span class="text-muted small fw-normal">(1 = la U de abajo · arrastre un equipo para moverlo)</span></div>
+              <div class="d-flex gap-2 flex-wrap">
+                {# <--- hecho por claude code (26-nov-2026): frente / parte de atrás del rack #}
+                <div class="btn-group btn-group-sm" role="group" aria-label="Cara del rack" id="ub-rack-caras">
+                  <button type="button" class="btn btn-primary" data-cara="frente" aria-pressed="true">Frente <span class="badge bg-white text-primary ms-1" data-cuenta="frente">0</span></button>
+                  <button type="button" class="btn btn-outline-primary" data-cara="atras" aria-pressed="false">Atrás <span class="badge bg-primary-lt text-primary ms-1" data-cuenta="atras">0</span></button>
+                </div>
+                <button type="button" class="btn btn-sm btn-ghost-primary" id="ub-eq-agregar"><i class="ti ti-plus me-1"></i>Agregar equipo</button>
+                <button type="button" class="btn btn-sm btn-ghost-secondary" id="ub-eq-vista-lista" aria-expanded="false"><i class="ti ti-list me-1"></i>Ver como lista</button>
+              </div>
+            </div>
+            <div class="row g-3 ub-rack-vista">
+              <div class="col-lg-6">
+                <div class="rack-wrap">
+                  <div class="rack-ruler" id="ub-rack-ruler"></div>
+                  <div class="rack-body" id="ub-rack-body"></div>
+                </div>
+                <div class="small text-muted mt-2" id="ub-rack-resumen"></div>
+              </div>
+              <div class="col-lg-6">
+                <div class="border rounded p-3 ub-rack-editor" id="ub-rack-editor">
+                  <div class="text-muted small" id="ub-rack-editor-vacio"><i class="ti ti-hand-click me-1"></i>Toque un equipo del rack para ver y corregir sus datos.</div>
+                  <div id="ub-rack-editor-campos" hidden>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                      <div class="fw-semibold" id="ub-rack-editor-titulo"></div>
+                      <span class="badge" id="ub-rack-editor-origen"></span>
+                    </div>
+                    <div class="row g-2" id="ub-rack-editor-form"></div>
+                    <div class="d-flex gap-2 mt-3">
+                      <button type="button" class="btn btn-sm btn-outline-danger" id="ub-rack-editor-quitar"><i class="ti ti-trash me-1"></i>Quitar del rack</button>
+                      <button type="button" class="btn btn-sm btn-ghost-secondary" id="ub-rack-editor-cerrar">Cerrar</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="small mt-2" id="ub-rack-choques" role="status"></div>
+              </div>
+            </div>
+            <div id="ub-eq-tabla" class="mt-3" hidden>
+              <div class="table-responsive">
+                <table class="table table-sm table-vcenter">
+                  <thead><tr><th>Tipo</th><th>Cara</th><th>Nombre / modelo</th><th>U inicio</th><th>Alto (U)</th><th>Observaciones</th><th></th></tr></thead>
+                  <tbody id="ub-eq-filas"></tbody>
+                </table>
+              </div>
+              <div class="text-muted small" id="ub-eq-vacio">Sin equipos. Use «Agregar equipo».</div>
+            </div>
+          </div>
+          <template id="ub-eq-fila">
+            <tr>
+              <td><select class="form-select form-select-sm" name="eq_tipo">{% for v, t in tipos_rack %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></td>
+              <td><select class="form-select form-select-sm" name="eq_cara"><option value="frente">Frente</option><option value="atras">Atrás</option></select></td>
+              <td><input class="form-control form-control-sm" name="eq_nombre" maxlength="80"></td>
+              <td><input class="form-control form-control-sm ub-eq-num" name="eq_u_pos" type="number" min="1" max="60" value="1"></td>
+              <td><input class="form-control form-control-sm ub-eq-num" name="eq_u_alto" type="number" min="1" max="20" value="1"></td>
+              <td><input class="form-control form-control-sm" name="eq_obs" maxlength="200"></td>
+              <td><button type="button" class="btn btn-sm btn-ghost-danger ub-eq-quitar" title="Quitar" aria-label="Quitar"><i class="ti ti-x"></i></button></td>
+            </tr>
+          </template>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# ── Paso 5: Switches y enlaces (a mano) ── #}
+  {# <--- hecho por claude code (26-nov-2026): switches dentro del gabinete + sus enlaces #}
+  <div class="card mb-3" id="ub-paso-sw" hidden>
+    <div class="card-header"><h3 class="card-title"><span class="badge bg-blue text-white me-2">6</span><i class="ti ti-switch-horizontal me-1 text-blue"></i>Switches, equipos y enlaces <span class="text-muted small fw-normal ms-1">(del gabinete elegido)</span></h3></div>
+    <div class="card-body">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <div class="fw-semibold">Switches en el gabinete</div>
+        <button type="button" class="btn btn-sm btn-ghost-primary" id="ub-sw-agregar"><i class="ti ti-plus me-1"></i>Agregar switch</button>
+      </div>
+      <div class="text-muted small mb-2">Cada switch se crea con sus puertos (GE1, GE2… y SFP1…), su dispositivo y su lugar en el rack. Los switches que detecta el escáner pasan aquí solos.</div>
+      <div class="ub-registrados" id="ub-reg-sw" hidden></div>{# <--- hecho por claude code (26-nov-2026): lo ya registrado del gabinete #}
+      <div class="table-responsive">
+        <table class="table table-sm table-vcenter">
+          <thead><tr><th>Nombre</th><th>Marca</th><th>Modelo</th><th>IP admin.</th><th>Puertos</th><th>SFP</th><th>PoE</th><th>Administrable</th><th>U inicio</th><th>Alto</th><th></th></tr></thead>
+          <tbody id="ub-sw-filas"></tbody>
+        </table>
+      </div>
+      <div class="text-muted small mb-3" id="ub-sw-vacio">Sin switches nuevos.</div>
+
+      {# <--- hecho por claude code (26-nov-2026): equipos que se conectan a los switches (servidores, NVR…) #}
+      <div class="d-flex align-items-center justify-content-between mb-2 mt-2">
+        <div class="fw-semibold">Equipos que se conectan <span class="text-muted small fw-normal">(servidores, NVR, router, AP…)</span></div>
+        <button type="button" class="btn btn-sm btn-ghost-primary" id="ub-dv-agregar"><i class="ti ti-plus me-1"></i>Agregar equipo</button>
+      </div>
+      <div class="text-muted small mb-2">Cada equipo queda como dispositivo de Red (aparece en Dispositivos y en su VLAN según la IP) y se puede enlazar a un puerto de switch abajo. Con «U inicio» va también en el rack; vacío = no está montado. Los servidores, NVR y routers que detecta el escáner pasan aquí solos.</div>
+      <div class="ub-registrados" id="ub-reg-dv" hidden></div>
+      <div class="table-responsive">
+        <table class="table table-sm table-vcenter">
+          <thead><tr><th>Tipo</th><th>Nombre</th><th>Marca</th><th>Modelo</th><th>IP</th><th>U inicio</th><th>Alto</th><th>Observaciones</th><th></th></tr></thead>
+          <tbody id="ub-dv-filas"></tbody>
+        </table>
+      </div>
+      <div class="text-muted small mb-3" id="ub-dv-vacio">Sin equipos nuevos.</div>
+
+      <div class="d-flex align-items-center justify-content-between mb-2 mt-2">
+        <div class="fw-semibold">Enlaces</div>
+        <button type="button" class="btn btn-sm btn-ghost-primary" id="ub-ln-agregar"><i class="ti ti-plus me-1"></i>Agregar enlace</button>
+      </div>
+      <div class="text-muted small mb-2">Entre los switches y equipos de arriba, o hacia switches y equipos ya registrados en otros gabinetes (ej. «Meraki puerto 10 → NVR 1»). Puerto = número (1, 2… los SFP siguen después de los RJ45). Del lado de un equipo que no es switch deje el puerto vacío.</div>
+      <div class="ub-registrados" id="ub-reg-ln" hidden></div>
+      <div class="table-responsive">
+        <table class="table table-sm table-vcenter">
+          <thead><tr><th>Origen</th><th>Puerto</th><th>Destino</th><th>Puerto</th><th>Tipo</th><th>Modo</th><th>VLAN nativa</th><th>VLAN permitidas</th><th></th></tr></thead>
+          <tbody id="ub-ln-filas"></tbody>
+        </table>
+      </div>
+      <div class="text-muted small" id="ub-ln-vacio">Sin enlaces.</div>
+    </div>
+  </div>
+  {{ sw_existentes|json_script:"ub-sw-existentes" }}
+  {{ dev_existentes|json_script:"ub-dev-existentes" }}
+  {{ vlans_lista|json_script:"ub-vlans" }}
+  {{ tipos_enlace|json_script:"ub-tipos-enlace" }}
+  {{ modos_enlace|json_script:"ub-modos-enlace" }}
+  {{ tipos_equipo|json_script:"ub-tipos-equipo" }}
+  <div id="ub-reintento" hidden data-filas="{{ reintento_json }}"></div>
+
+  <div class="d-flex gap-2 mb-4">
+    <button class="btn btn-primary"><i class="ti ti-device-floppy me-1"></i>Guardar</button>
+    <a href="{% url 'red:ubicaciones' %}" class="btn btn-ghost-secondary">Cancelar</a>
+  </div>
+</form>
+</div></div>
+{% endblock %}
+
+{% block extra_head %}<link rel="stylesheet" href="{% static 'red/css/rack.css' %}?v=5"><link rel="stylesheet" href="{% static 'red/css/ubicacion_registro.css' %}?v=9">{% endblock %}
+
+{% block extra_js %}<script src="{% static 'red/js/ubicacion_registro.js' %}?v=24"></script>
+{# <--- hecho por claude code (26-nov-2026): autocorrector IA en Observaciones/Descripción #}
+{% if asistente_activo %}<div id="tc-ia-corrector" hidden data-url="{% url 'asistente:redactar' %}"></div>{% endif %}
+<script src="{% static 'red/js/ia_corrector.js' %}?v=1"></script>
+{% endblock %}

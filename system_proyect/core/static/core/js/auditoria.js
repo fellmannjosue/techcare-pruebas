@@ -4,7 +4,7 @@
    de formularios de guardar siguen activos. El servidor igual rechaza toda escritura. */
 (function () {
   'use strict';
-  var PERMITIDOS = ['/accounts/logout/', '/accounts/maestro_logout/'];
+  var PERMITIDOS = ['/accounts/logout/', '/accounts/maestro_logout/', '/accounts/iniciar-como/volver/'];   // <--- (07-dic-2026) «Volver a mi cuenta» del superusuario que entró como el auditor
   var SEL = 'input, select, textarea, button';
 
   function formPermitido(f) {

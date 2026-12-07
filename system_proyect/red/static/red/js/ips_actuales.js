@@ -172,8 +172,15 @@
     var t = e.target;
     if (!t || !t.classList || !t.classList.contains('ia-tiene') || t.checked) return;   // solo al APAGAR
     var tr = t.closest('.ia-fila'), pass = tr && tr.querySelector('.ia-pass');
-    if (pass && pass.dataset.guardada === '1' &&
-        !window.confirm('Al quitar «¿Tiene usuario?» se borrará la contraseña guardada de esta IP. ¿Continuar?')) e.preventDefault();
+    if (!(pass && pass.dataset.guardada === '1')) return;
+    e.preventDefault();                                   // <--- (27-nov-2026) se pregunta en la página; si acepta, se apaga a mano
+    TC_RED_CONFIRMAR('Al quitar «¿Tiene usuario?» se borrará la contraseña guardada de esta IP. ¿Continuar?', { ok: 'Sí, quitar' })
+      .then(function (si) {
+        if (!si) return;
+        t.checked = false;
+        t.dispatchEvent(new Event('input', { bubbles: true }));
+        t.dispatchEvent(new Event('change', { bubbles: true }));
+      });
   });
 
   document.addEventListener('input', function (e) {
@@ -246,11 +253,13 @@
     var b = e.target.closest('.ia-borrar'); if (!b) return;
     var tr = b.closest('.ia-fila'), id = tr.dataset.id;
     if (!id) { tr.remove(); contar(); return; }
-    if (!confirm('¿Quitar la IP ' + tr.querySelector('.ia-ip').value + ' de la lista?')) return;
-    fetch(URL_B.replace('/0/', '/' + id + '/'), { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': CSRF } })
-      .then(function (r) { return r.json(); })
-      .then(function (r) { if (!r.ok) { msg(tr, r.error || 'No se pudo quitar', false); return; } tr.remove(); contar(); })
-      .catch(function () { msg(tr, 'Sin conexión', false); });
+    TC_RED_CONFIRMAR('¿Quitar la IP ' + tr.querySelector('.ia-ip').value + ' de la lista?', { ok: 'Sí, quitar' }).then(function (si) {
+      if (!si) return;
+      fetch(URL_B.replace('/0/', '/' + id + '/'), { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': CSRF } })
+        .then(function (r) { return r.json(); })
+        .then(function (r) { if (!r.ok) { msg(tr, r.error || 'No se pudo quitar', false); return; } tr.remove(); contar(); })
+        .catch(function () { msg(tr, 'Sin conexión', false); });
+    });
   });
 
   document.querySelectorAll('.ia-fila').forEach(function (tr) { armarIpNueva(tr); });   // filas ya guardadas

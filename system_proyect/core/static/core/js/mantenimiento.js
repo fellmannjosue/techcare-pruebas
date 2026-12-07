@@ -39,7 +39,11 @@ window._PAGE = {
       return;
     }
     const totalSec = Math.floor(diff / 1000);
-    const h = Math.floor(totalSec / 3600);
+    // <--- hecho por claude code (01-dic-2026): días aparte (antes decía «982 horas»)
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    document.getElementById('cd-dias').hidden = d === 0;
+    document.getElementById('cd-d').textContent = d;
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
     hEl.textContent = pad(h);

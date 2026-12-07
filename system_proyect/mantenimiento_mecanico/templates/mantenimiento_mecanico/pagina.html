@@ -166,6 +166,7 @@
 
 <div id="mm-config" hidden
      data-url-maquinaria="{% url 'mantenimiento_mecanico:maquinaria_add' %}"
+     data-url-responsable="{% url 'mantenimiento_mecanico:responsable_add' %}"
      data-url-crear="{% url 'mantenimiento_mecanico:entrega_crear' insumo.clave %}"
      data-url-editar="{% url 'mantenimiento_mecanico:entrega_editar' 0 %}"
      data-csrf="{{ csrf_token }}"
@@ -178,4 +179,4 @@
 {% endblock %}
 
 {# <--- hecho por claude code (01-oct-2026): el JS va en extra_js, DESPUÉS de jQuery/Bootstrap; dentro de content corría antes y el modal de Nueva entrega no abría #}
-{% block extra_js %}<script src="{% static 'mantenimiento_mecanico/js/mm.js' %}?v=12"></script>{% endblock %}
+{% block extra_js %}<script src="{% static 'mantenimiento_mecanico/js/mm.js' %}?v=15"></script>{% endblock %}

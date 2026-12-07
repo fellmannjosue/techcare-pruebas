@@ -8,7 +8,7 @@
   <link rel="icon" href="{% static 'accounts/img/nuevo.ico' %}" type="image/x-icon"/>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta19/dist/css/tabler.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.11.0/dist/tabler-icons.min.css">
-  <link rel="stylesheet" href="{% static 'core/css/mantenimiento.css' %}">
+  <link rel="stylesheet" href="{% static 'core/css/mantenimiento.css' %}?v=2">
   {# <--- hecho por claude code: tema del portal nuevo (solo si el superuser lo activó) #}
   {% if True %}
   <script>(function(){try{var t=localStorage.getItem('tc-theme');if(t==='dark')document.documentElement.classList.add('dark');}catch(e){}})();</script>
@@ -56,6 +56,7 @@
       <div class="mb-3" id="countdown-section">
         <p class="text-muted small mb-2">El sistema estará disponible en:</p>
         <div class="countdown-grid">
+          <div class="countdown-box" id="cd-dias" hidden><div class="countdown-num" id="cd-d">--</div><div class="countdown-lbl">días</div></div>
           <div class="countdown-box"><div class="countdown-num" id="cd-h">--</div><div class="countdown-lbl">horas</div></div>
           <div class="countdown-box"><div class="countdown-num" id="cd-m">--</div><div class="countdown-lbl">min</div></div>
           <div class="countdown-box"><div class="countdown-num" id="cd-s">--</div><div class="countdown-lbl">seg</div></div>
@@ -76,14 +77,14 @@
 
     </div>
     <div class="card-footer text-center text-muted small py-3">
-      © 2025 Soporte Técnico – Asociación Nuevo Amanecer
+      © {% now 'Y' %} Soporte Técnico – Asociación Nuevo Amanecer
     </div>
   </div>
 
 {% if maint_end_time %}
 <div id="mantenimiento-config" hidden
      data-v0="{{ maint_end_time }}"></div>
-<script src="{% static 'core/js/mantenimiento.js' %}?v=11"></script>
+<script src="{% static 'core/js/mantenimiento.js' %}?v=12"></script>
 {% endif %}
 
 
