@@ -642,6 +642,8 @@ def seguridad_correos_export(request, fmt):
         ws.append(['correo', 'nombre', 'activo'])
         for f in filas:
             ws.append([f['correo'], f['nombre'], 1 if f['activo'] else 0])
+        from core.excel_seguro import neutralizar_formulas  # <--- hecho por claude code (11-dic-2026): correos/nombres '=' no son fórmulas
+        neutralizar_formulas(wb)
         buf = io.BytesIO(); wb.save(buf); buf.seek(0)
         resp = HttpResponse(buf.getvalue(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -774,12 +776,13 @@ def verificar_2fa(request):
     v, _ = Verificacion2FA.objects.get_or_create(usuario=request.user)
     correo = request.user.email
 
-    def _enviar_codigo():
+    def _enviar_codigo(reiniciar_intentos=True):
         import secrets as _secrets   # <--- hecho por claude code (seguridad 05-nov-2026): código con generador criptográfico (random es predecible)
         codigo = f'{_secrets.randbelow(1000000):06d}'
         v.codigo = codigo
         v.codigo_expira = timezone.now() + timedelta(minutes=CODIGO_VIGENCIA_MIN)
-        v.intentos = 0
+        if reiniciar_intentos:   # <--- hecho por claude code (11-dic-2026): un reenvío no devuelve intentos mientras queden disponibles
+            v.intentos = 0
         v.save(update_fields=['codigo', 'codigo_expira', 'intentos'])
         try:
             # <--- hecho por claude code (10-nov-2026): correo HTML con el mismo estilo que la pantalla (+ texto plano de respaldo)
@@ -812,7 +815,20 @@ def verificar_2fa(request):
 
     if request.method == 'POST':
         if request.POST.get('reenviar'):
-            ok = _enviar_codigo()
+            # <--- hecho por claude code (11-dic-2026): enfriamiento de 30 s entre envíos (sin sesión: se deduce de la caducidad)
+            if v.codigo_expira:
+                faltan = 30 - int((timezone.now() - (v.codigo_expira - timedelta(minutes=CODIGO_VIGENCIA_MIN))).total_seconds())
+                if faltan > 0:
+                    try:
+                        from core.seguridad_eventos import evento
+                        evento('dosfa_reenvio_bloqueado', request, espera_s=faltan)
+                    except Exception:
+                        pass
+                    messages.warning(request, f'Espera {faltan} s para pedir otro código.')
+                    return render(request, 'accounts/verificar_2fa.html', {'correo': correo})
+            # quien agotó los intentos (o dejó caducar el código) arranca de cero; los demás conservan su contador
+            caducado = not v.codigo_expira or timezone.now() > v.codigo_expira
+            ok = _enviar_codigo(reiniciar_intentos=(v.intentos >= MAX_INTENTOS or caducado))
             messages.info(request, 'Te enviamos un código nuevo.' if ok
                           else 'No se pudo enviar el correo. Intenta de nuevo.')
             return render(request, 'accounts/verificar_2fa.html', {'correo': correo})
@@ -2999,7 +3015,8 @@ def settings_limpieza_analizar(request):
 
 def settings_limpieza_descargar(request):
     """<--- hecho por claude code (13-nov-2026): descarga un ZIP de respaldo (nombre validado con lista blanca)."""
-    if not request.user.is_superuser or request.session.get('tc_suplantador_id'):
+    if (not request.user.is_superuser or request.session.get('tc_suplantador_id')
+            or getattr(request, 'tc_auditoria', False)):  # <--- hecho por claude code (11-dic-2026): el auditor no descarga respaldos
         return redirect('settings_perfil')
     import os
     from django.http import FileResponse, Http404

@@ -2099,7 +2099,7 @@ def _draw_paragraph_plano(pdf, text, x, y, max_width, font="Helvetica", font_siz
 # ══════════════════════════════════════════════════════════════════════════
 _REPORTE_PNG_SALT = 'reporte-png-v1'
 # <--- hecho por claude code (seguridad 05-nov-2026): el enlace de WhatsApp ya no es eterno; 60 días cubre de sobra a los que se mandan hoy (el token lleva la hora en que se pintó el dashboard)
-_REPORTE_PNG_MAX_AGE = 60 * 24 * 3600
+_REPORTE_PNG_MAX_AGE = 14 * 24 * 3600  # <--- hecho por claude code (11-dic-2026): 14 días (decisión del usuario)
 
 def _logo_reader_reporte():
     from reportlab.lib.utils import ImageReader

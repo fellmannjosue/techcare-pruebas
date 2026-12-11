@@ -37,6 +37,7 @@ PROHIBIDAS = (
     '/admin/',
     '/accounts/iniciar-como/',
     '/accounts/settings/auditoria-rol/',
+    '/accounts/settings/limpieza/',
     # Directorio de teléfonos de los encargados (pedido del usuario, 10-nov-2026): el auditor no lo ve
     '/enfermeria/directorio/',
     '/conducta/directorio/',

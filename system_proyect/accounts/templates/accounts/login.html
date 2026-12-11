@@ -130,10 +130,10 @@
                   <input class="form-check-input" type="checkbox" id="is_maestro" name="is_maestro">
                   <span class="form-check-label">Soy maestro</span>
                 </label>
-                {# <--- hecho por claude code (09-nov-2026): recordar usuario+contraseña 1 mes (portado de pruebas) #}
+                {# <--- hecho por claude code (09-nov-2026): recordar solo el usuario 1 mes (portado de pruebas) #}
                 <label class="form-check cursor-pointer mt-1">
                   <input class="form-check-input" type="checkbox" id="rec_recordar">
-                  <span class="form-check-label">Recordar mis datos <span class="text-muted small">(1 mes)</span></span>
+                  <span class="form-check-label">Recordar mi usuario <span class="text-muted small">(1 mes)</span></span>
                 </label>
                 <div class="checkbox-hint" id="checkboxHint">
                   <span class="arrow-icon">☝️</span>
@@ -185,7 +185,7 @@
   <script src="{% static 'accounts/js/login_bloqueo.js' %}?v=3" defer></script>
   {% endif %}
   <script src="{% static 'accounts/js/login.js' %}?v=3" defer></script>
-  <script src="{% static 'accounts/js/recordar_login.js' %}?v=1" defer></script>
+  <script src="{% static 'accounts/js/recordar_login.js' %}?v=2" defer></script>
   {% if es_app_escritorio %}<script src="{% static 'js/tc_updater_btn.js' %}?v=1" defer></script>{% endif %}
 {% if True %}
 <script src="{% static 'portal_super/js/portal_theme.js' %}?v=1"></script>

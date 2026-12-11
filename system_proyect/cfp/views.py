@@ -1143,5 +1143,7 @@ def notas_excel(request, anio, curso):
     resp = HttpResponse(
         content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="notas_{curso}_{anio}.xlsx"'
+    from core.excel_seguro import neutralizar_formulas  # <--- hecho por claude code (11-dic-2026): textos '=' no son fórmulas
+    neutralizar_formulas(wb)
     wb.save(resp)
     return resp

@@ -9,27 +9,35 @@
 <div class="tca">
   <div class="tca-hero">
     <div><div class="tca-hero-pre">Panel de administración</div><h1>Hola, {{ request.user.get_full_name|default:request.user.username }}</h1>
-      <div class="tca-hero-sub">{% now "l j \d\e F \d\e Y" %} · {{ stat_active_users }} usuarios activos · {{ k_accesos_hoy }} accesos hoy</div></div>
+      <div class="tca-hero-sub">{% now "l j \d\e F \d\e Y" %}{% if stat_active_users is not None %} · {{ stat_active_users }} usuarios activos{% endif %}{% if k_accesos_hoy is not None %} · {{ k_accesos_hoy }} accesos hoy{% endif %}</div></div>
     <div class="tca-hero-acc"><a href="/" class="tca-btn"><span class="material-symbols-outlined">arrow_back</span>Volver a TechCare</a><a href="{% url 'settings_codigo' %}" class="tca-btn"><span class="material-symbols-outlined">data_object</span>Código del sistema</a></div>
   </div>
 
   <div class="tca-kpis">
+    {% if k_tickets %}
     <a class="tca-kpi" href="{{ url_tickets }}" style="--c:#2563eb">
       <span class="material-symbols-outlined">confirmation_number</span>
       <div><small>Tickets abiertos</small><b>{{ k_tickets.abiertos|default:0 }}</b>
       <em>{{ k_tickets.nuevos|default:0 }} sin atender{% if k_tickets.vencidos %} · <strong class="tca-rojo">{{ k_tickets.vencidos }} con SLA vencido</strong>{% endif %}</em></div></a>
+    {% endif %}
+    {% if k_prestamos %}
     <a class="tca-kpi" href="{{ url_prestamos }}" style="--c:#7048e8">
       <span class="material-symbols-outlined">transfer_within_a_station</span>
       <div><small>Préstamos de equipo</small><b>{{ k_prestamos.prestados|default:0 }}</b>
       <em>prestados{% if k_prestamos.vencidos %} · <strong class="tca-rojo">{{ k_prestamos.vencidos }} vencidos</strong>{% endif %}{% if k_prestamos.por_firmar %} · {{ k_prestamos.por_firmar }} por firmar{% endif %}</em></div></a>
+    {% endif %}
+    {% if k_agendas %}
     <a class="tca-kpi" href="{{ url_agendas }}" style="--c:#0ca678">
       <span class="material-symbols-outlined">calendar_month</span>
       <div><small>Agendas de la semana</small><b>{{ k_agendas.semana|default:0 }}</b>
       <em>{{ k_agendas.lunes|date:"d/m" }}–{{ k_agendas.viernes|date:"d/m" }} · {{ k_agendas.con_imagen|default:0 }} con imagen · {{ k_agendas.en_moodle|default:0 }} en Moodle</em></div></a>
+    {% endif %}
+    {% if k_moodle %}
     <a class="tca-kpi" href="{{ url_moodle }}" style="--c:#f98012">
       <span class="material-symbols-outlined">cloud_upload</span>
       <div><small>Moodle · últimos 7 días</small><b>{{ k_moodle.ok7|default:0 }}</b>
       <em>publicadas{% if k_moodle.err7 %} · <strong class="tca-rojo">{{ k_moodle.err7 }} con error</strong>{% endif %}{% if k_moodle.conexion %} · conectado a {{ k_moodle.conexion }}{% endif %}{% if k_moodle.token_dias is not None and k_moodle.token_dias < 15 %} · <strong class="tca-rojo">token vence en {{ k_moodle.token_dias }} d</strong>{% endif %}</em></div></a>
+    {% endif %}
   </div>
 
   <div class="tca-grid">
@@ -52,11 +60,14 @@
     </section>
   </div>
 
+  {% if ver_usuarios or ver_acciones %}
   <div class="tca-grid tca-grid--2">
-    <section class="tca-card"><h2><span class="material-symbols-outlined">login</span>Inicios de sesión <small>14 días</small></h2><canvas id="tcaLogins" height="130"></canvas></section>
-    <section class="tca-card"><h2><span class="material-symbols-outlined">timeline</span>Acciones en el admin <small>14 días</small></h2><canvas id="tcaActividad" height="130"></canvas></section>
+    {% if ver_usuarios %}<section class="tca-card"><h2><span class="material-symbols-outlined">login</span>Inicios de sesión <small>14 días</small></h2><canvas id="tcaLogins" height="130"></canvas></section>{% endif %}
+    {% if ver_acciones %}<section class="tca-card"><h2><span class="material-symbols-outlined">timeline</span>Acciones en el admin <small>14 días</small></h2><canvas id="tcaActividad" height="130"></canvas></section>{% endif %}
   </div>
+  {% endif %}
 
+  {% if ver_accesos %}
   <section class="tca-card">
     <h2><span class="material-symbols-outlined">manage_accounts</span>Últimos accesos <a class="tca-mas tca-mas--der" href="{% url 'admin:accounts_registroacceso_changelist' %}">Ver todos →</a></h2>
     <div class="tca-tabla-wrap"><table class="tca-tabla">
@@ -65,8 +76,9 @@
       {% empty %}<tr><td colspan="4" class="tca-vacio">Aún no hay registros de acceso.</td></tr>{% endfor %}</tbody>
     </table></div>
   </section>
+  {% endif %}
 </div>
-{{ chart_logins_labels|json_script:"tca-l-lab" }}{{ chart_logins_data|json_script:"tca-l-dat" }}
-{{ chart_activity_labels|json_script:"tca-a-lab" }}{{ chart_activity_data|json_script:"tca-a-dat" }}
+{% if ver_usuarios %}{{ chart_logins_labels|json_script:"tca-l-lab" }}{{ chart_logins_data|json_script:"tca-l-dat" }}{% endif %}
+{% if ver_acciones %}{{ chart_activity_labels|json_script:"tca-a-lab" }}{{ chart_activity_data|json_script:"tca-a-dat" }}{% endif %}
 <script src="{% static 'core/js/admin_inicio.js' %}?v=1"></script>
 {% endblock %}

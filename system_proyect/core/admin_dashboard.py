@@ -44,28 +44,35 @@ def _chart_activity():
     return {'labels': labels, 'data': data}
 
 
+def _puede_ver(user, app, modelo):
+    """<--- hecho por claude code (11-dic-2026): ver o cambiar el modelo (has_perm usa el nombre en minúsculas)."""
+    return bool(user.has_perm(f'{app}.view_{modelo}') or user.has_perm(f'{app}.change_{modelo}'))
+
+
 def dashboard_callback(request, context):
-    logins   = _chart_logins()
-    activity = _chart_activity()
+    # <--- hecho por claude code (11-dic-2026): cada bloque solo con permiso sobre su modelo (el superusuario ve todo)
+    u = request.user
+    ver_users = _puede_ver(u, 'auth', 'user')
+    ver_log = _puede_ver(u, 'admin', 'logentry')
+    ver_acc = _puede_ver(u, 'accounts', 'registroacceso')
 
-    total_users   = User.objects.count()
-    active_users  = User.objects.filter(is_active=True).count()
-    total_actions = LogEntry.objects.count()
-    today_actions = LogEntry.objects.filter(action_time__date=date.today()).count()
+    logins = _chart_logins() if ver_users else {'labels': [], 'data': []}
+    activity = _chart_activity() if ver_log else {'labels': [], 'data': []}
 
-    accesos_recientes = RegistroAcceso.objects.reales().select_related('usuario')[:10]
-    context.update(_indicadores())   # <--- hecho por claude code (16-oct-2026): inicio práctico del panel admin
+    accesos_recientes = RegistroAcceso.objects.reales().select_related('usuario')[:10] if ver_acc else None
+    context.update(_indicadores(request))   # <--- hecho por claude code (16-oct-2026): inicio práctico del panel admin
 
     context.update({
         'chart_logins_labels':   logins['labels'],
         'chart_logins_data':     logins['data'],
         'chart_activity_labels': activity['labels'],
         'chart_activity_data':   activity['data'],
-        'stat_total_users':      total_users,
-        'stat_active_users':     active_users,
-        'stat_total_actions':    total_actions,
-        'stat_today_actions':    today_actions,
+        'stat_total_users':      User.objects.count() if ver_users else None,
+        'stat_active_users':     User.objects.filter(is_active=True).count() if ver_users else None,
+        'stat_total_actions':    LogEntry.objects.count() if ver_log else None,
+        'stat_today_actions':    LogEntry.objects.filter(action_time__date=date.today()).count() if ver_log else None,
         'accesos_recientes':     accesos_recientes,
+        'ver_usuarios': ver_users, 'ver_acciones': ver_log, 'ver_accesos': ver_acc,
     })
     return context
 
@@ -125,13 +132,22 @@ def _kpi_moodle():
             'conexion': con.nombre if con else '', 'token_dias': dias}
 
 
-def _ultimos_cambios(n=12):
-    """Últimos cambios de TODAS las tablas con historial (últimos 7 días), los más recientes primero."""
+def _ultimos_cambios(user=None, n=12):
+    """Últimos cambios de TODAS las tablas con historial (últimos 7 días), los más recientes primero.
+    <--- hecho por claude code (11-dic-2026): se cachea el crudo (60) y se filtra por permisos del usuario al servir."""
     from django.apps import apps
     from django.core.cache import cache
-    datos = cache.get('tc_admin_ultimos_cambios')
-    if datos is not None:
-        return datos
+    crudo = cache.get('tc_admin_ultimos_cambios_v2')
+    if crudo is None:
+        crudo = _ultimos_cambios_crudo(60)
+        cache.set('tc_admin_ultimos_cambios_v2', crudo, 120)
+    if user is not None:
+        crudo = [f for f in crudo if _puede_ver(user, f['app'], f['modelo_key'])]
+    return crudo[:n]
+
+
+def _ultimos_cambios_crudo(n):
+    from django.apps import apps
     desde = date.today() - timedelta(days=7)
     filas = []
     for m in apps.get_models():
@@ -142,21 +158,23 @@ def _ultimos_cambios(n=12):
                 filas.append({'fecha': h.history_date, 'tipo': h.history_type,
                               'usuario': (h.history_user.get_full_name() or h.history_user.username) if h.history_user_id else 'Sistema',
                               'modelo': m.instance_type._meta.verbose_name.capitalize() if hasattr(m, 'instance_type') else m.__name__[10:],
-                              'app': m._meta.app_label, 'objeto': str(h).rsplit(' as of ', 1)[0][:90]})
+                              'app': m._meta.app_label, 'objeto': str(h).rsplit(' as of ', 1)[0][:90],
+                              'modelo_key': (m.instance_type.__name__ if hasattr(m, 'instance_type') else m.__name__[10:]).lower()})
         except Exception:
             continue
     filas.sort(key=lambda f: f['fecha'], reverse=True)
-    datos = filas[:n]
-    cache.set('tc_admin_ultimos_cambios', datos, 120)
-    return datos
+    return filas[:n]
 
 
-def _indicadores():
+def _indicadores(request):
     from core.admin_nav import PROGRAMAS, MODULOS
     from django.contrib import admin
     from django.urls import reverse
+    u = request.user
     modulos = {}
-    for m in admin.site._registry:
+    for m, ma in admin.site._registry.items():
+        if not ma.has_module_permission(request):   # <--- hecho por claude code (11-dic-2026): solo los módulos que el usuario puede abrir
+            continue
         modulos.setdefault(m._meta.app_label, 0)
         modulos[m._meta.app_label] += 1
     programas = []
@@ -169,10 +187,13 @@ def _indicadores():
         if items:
             programas.append({'titulo': titulo, 'items': sorted(items, key=lambda i: i['nombre'].lower())})
     return {
-        'k_tickets': _seguro(_kpi_tickets, {}), 'k_prestamos': _seguro(_kpi_prestamos, {}),
-        'k_agendas': _seguro(_kpi_agendas, {}), 'k_moodle': _seguro(_kpi_moodle, {}),
-        'k_accesos_hoy': _seguro(lambda: RegistroAcceso.objects.reales().filter(fecha_hora__date=date.today()).count(), 0),
-        'ultimos_cambios': _seguro(_ultimos_cambios, []), 'programas_admin': programas,
+        'k_tickets': _seguro(_kpi_tickets, {}) if _puede_ver(u, 'tickets', 'ticket') else {},
+        'k_prestamos': _seguro(_kpi_prestamos, {}) if _puede_ver(u, 'mantenimiento', 'maintenancerecord') else {},
+        'k_agendas': _seguro(_kpi_agendas, {}) if _puede_ver(u, 'agendas', 'agenda') else {},
+        'k_moodle': _seguro(_kpi_moodle, {}) if _puede_ver(u, 'moodle_upload', 'publicacionmoodle') else {},
+        'k_accesos_hoy': (_seguro(lambda: RegistroAcceso.objects.reales().filter(fecha_hora__date=date.today()).count(), 0)
+                          if _puede_ver(u, 'accounts', 'registroacceso') else None),
+        'ultimos_cambios': _seguro(lambda: _ultimos_cambios(u), []), 'programas_admin': programas,
         'url_tickets': _seguro(lambda: reverse('admin:tickets_ticket_changelist'), '#'),
         'url_prestamos': _seguro(lambda: reverse('admin:mantenimiento_maintenancerecord_changelist') + '?tipo_equipo__exact=prestamo', '#'),
         'url_agendas': _seguro(lambda: reverse('admin:agendas_agenda_changelist'), '#'),

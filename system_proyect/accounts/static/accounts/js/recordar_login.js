@@ -1,5 +1,5 @@
-// <--- hecho por claude code (26-oct-2026, portado a producción 09-nov-2026): "Recordar mis datos" en el login
-// Guarda correo + contraseña en localStorage por 1 mes; luego pide volver a ingresarlos.
+// <--- hecho por claude code (26-oct-2026, ajustado 11-dic-2026): "Recordar mi usuario" en el login
+// Guarda SOLO el usuario en localStorage por 1 mes; la contraseña nunca se guarda ni se restaura.
 // IIFE con nombres propios para no chocar con login.js (ámbito global compartido).
 (function () {
   'use strict';
@@ -8,21 +8,21 @@
   var MS_MES  = 30 * 24 * 60 * 60 * 1000;   // 1 mes
   var DOMINIO = '@ana-hn.org';
 
-  // Ofuscación simple (NO es cifrado): evita que se lea a simple vista.
-  function cifrar(txt) {
-    try { return btoa(encodeURIComponent(txt)); } catch (e) { return ''; }
-  }
-  function descifrar(b64) {
-    try { return decodeURIComponent(atob(b64)); } catch (e) { return ''; }
-  }
   function leer() {
     try {
       var raw = localStorage.getItem(CLAVE);
       if (!raw) return null;
       var d = JSON.parse(raw);
       if (!d || !d.t || (Date.now() - d.t) > MS_MES) { borrar(); return null; }
+      // Registros viejos traían la contraseña: se elimina y se reescribe sin ella.
+      if (Object.prototype.hasOwnProperty.call(d, 'p')) {
+        delete d.p;
+        try {
+          localStorage.setItem(CLAVE, JSON.stringify({ u: d.u || '', m: !!d.m, a: !!d.a, t: d.t }));
+        } catch (e2) {}
+      }
       return d;
-    } catch (e) { return null; }
+    } catch (e) { borrar(); return null; }   // JSON roto: se descarta
   }
   function borrar() {
     try { localStorage.removeItem(CLAVE); } catch (e) {}
@@ -33,17 +33,15 @@
     var chkRecordar = document.getElementById('rec_recordar');
     var shortInput  = document.getElementById('usernameShort');   // name="username"
     var adminInput  = document.getElementById('usernameAdmin');
-    var pwd         = document.getElementById('password');
     var isMaestro   = document.getElementById('is_maestro');
     var toggleBtn   = document.getElementById('toggleAdminMode');
     if (!form || !chkRecordar) return;   // pantalla de bloqueo: no hay formulario
 
-    // ── Restaurar datos guardados ──────────────────────────────────────────
+    // ── Restaurar el usuario guardado ──────────────────────────────────────
     var d = leer();
     if (d) {
       chkRecordar.checked = true;
       if (isMaestro && typeof d.m === 'boolean') isMaestro.checked = d.m;
-      if (pwd) pwd.value = descifrar(d.p || '');
 
       var usuario = d.u || '';
       if (d.a) {
@@ -66,7 +64,6 @@
       try {
         localStorage.setItem(CLAVE, JSON.stringify({
           u: shortInput ? shortInput.value.trim() : '',
-          p: cifrar(pwd ? pwd.value : ''),
           m: isMaestro ? isMaestro.checked : false,
           a: enAdmin,
           t: Date.now()

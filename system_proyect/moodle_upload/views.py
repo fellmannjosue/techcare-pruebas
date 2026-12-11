@@ -159,6 +159,39 @@ def conectar(request, pk):
     return redirect(destino if seguro else reverse('moodle_upload:index'))
 
 
+MAX_PIXELES = 50_000_000  # <--- hecho por claude code (11-dic-2026): tope contra bombas de descompresión
+
+
+def _validar_imagen(f):
+    """Valida con PIL que el archivo sea PNG/JPEG real; devuelve (bytes, 'png'|'jpg') o lanza ValueError."""
+    from io import BytesIO
+    from PIL import Image
+    f.seek(0)
+    datos = f.read()
+    f.seek(0)
+    try:
+        img = Image.open(BytesIO(datos))
+        formato = img.format
+        ancho, alto = img.size
+        if ancho * alto > min(MAX_PIXELES, Image.MAX_IMAGE_PIXELS or MAX_PIXELES):
+            raise ValueError('La imagen es demasiado grande en píxeles.')
+        img.verify()
+    except ValueError:
+        raise
+    except Exception:
+        raise ValueError('El archivo no es una imagen válida.')
+    if formato == 'PNG':
+        return datos, 'png'
+    if formato in ('JPEG', 'MPO'):
+        return datos, 'jpg'
+    raise ValueError('Solo imágenes PNG o JPG.')
+
+
+def _nombre_con_ext(nombre, ext):
+    """Conserva la base del nombre y fija la extensión real."""
+    return os.path.splitext(os.path.basename(nombre))[0] + '.' + ext
+
+
 @login_required
 @require_POST
 def publicar(request):
@@ -194,11 +227,15 @@ def publicar(request):
         return fallo('Solo imágenes PNG o JPG.')
     if f.size > MAX_MB * 1024 * 1024:
         return fallo(f'La imagen pesa más de {MAX_MB} MB.')
+    try:
+        datos, ext = _validar_imagen(f)
+    except ValueError as e:
+        return fallo(str(e))
     nombres = {str(c['id']): c['nombre'] for c in (cache.get('moodle_upload_cursos') or [])}
     reg = PublicacionMoodle(curso_id=int(curso_id), curso_nombre=nombres.get(curso_id, ''), archivo=f.name[:255],
                             tamano_kb=round(f.size / 1024), alt=alt, usuario=request.user)
     try:
-        r = services.publicar(con, curso_id, f.name, f.read(), alt, target_cmid=target)
+        r = services.publicar(con, curso_id, _nombre_con_ext(f.name, ext), datos, alt, target_cmid=target)
         reg.ok, reg.creada, reg.cmid = True, bool(r.get('creado')), r.get('cmid')
         reg.mensaje = r.get('url', '')
     except services.MoodleError as e:
@@ -325,7 +362,11 @@ def publicar_agenda(request, pk):
     reg = PublicacionMoodle(agenda=agenda, curso_id=int(curso_id), curso_nombre=nombres.get(curso_id, ''),
                             archivo=f.name[:255], tamano_kb=round(f.size / 1024), alt=alt[:200], usuario=request.user)
     try:
-        r = services.publicar(con, curso_id, f.name, f.read(), alt)
+        datos, ext = _validar_imagen(f)
+    except ValueError as e:
+        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
+    try:
+        r = services.publicar(con, curso_id, _nombre_con_ext(f.name, ext), datos, alt)
         reg.ok, reg.creada, reg.cmid, reg.mensaje = True, bool(r.get('creado')), r.get('cmid'), r.get('url', '')
     except services.MoodleError as e:
         reg.mensaje = str(e)

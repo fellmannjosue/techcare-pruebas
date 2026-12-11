@@ -1840,6 +1840,8 @@ def export_excel(request):
 
     resp = HttpResponse(content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = 'attachment; filename=ana_red_inventario.xlsx'
+    from core.excel_seguro import neutralizar_formulas  # <--- hecho por claude code (11-dic-2026): textos '=' no son fórmulas
+    neutralizar_formulas(wb)
     wb.save(resp)
     return resp
 

@@ -57,7 +57,9 @@ class AuditoriaTests(TestCase):
             config.AUDITORIA_EDITAR = ''
 
     def test_zonas_prohibidas_aunque_sea_get(self):
-        for ruta in ('/admin/', '/accounts/iniciar-como/5/', '/accounts/settings/auditoria-rol/'):
+        for ruta in ('/admin/', '/accounts/iniciar-como/5/', '/accounts/settings/auditoria-rol/',
+                     '/accounts/settings/limpieza/', '/accounts/settings/limpieza/descargar/?f=x',
+                     '/accounts/settings/limpieza/analizar/'):
             resp = self._mw(self._req('get', ruta, self.aud), lambda r: HttpResponse('ok'))
             self.assertEqual(resp.status_code, 403, ruta)
 
