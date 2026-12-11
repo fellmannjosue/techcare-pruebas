@@ -208,22 +208,3 @@ def escanear(archivos, usuario='', notas=None, indicaciones=''):
     except (ValueError, TypeError):
         raise EscanerError('La IA devolvió una respuesta que no se pudo leer. Use el ingreso manual.')
 
-
-def guardar_diagnostico(archivos, notas, indicaciones, resultado):
-    """<--- hecho por claude code (26-nov-2026): TEMPORAL para diagnosticar la detección de la parte de atrás.
-    Guarda el ÚLTIMO escaneo (fotos, notas y respuesta) en media/red/escaner_diag/ (carpeta bloqueada en Apache:
-    /media/red no se sirve). Se sobrescribe en cada escaneo. Nunca rompe el escaneo."""
-    import shutil
-    from pathlib import Path
-    try:
-        carpeta = Path(settings.MEDIA_ROOT) / 'red' / 'escaner_diag'
-        shutil.rmtree(carpeta, ignore_errors=True)
-        carpeta.mkdir(parents=True, exist_ok=True)
-        for i, a in enumerate(archivos, start=1):
-            a.seek(0)
-            (carpeta / f'foto{i}.jpg').write_bytes(a.read())
-        (carpeta / 'resultado.json').write_text(json.dumps(
-            {'notas': list(notas or []), 'indicaciones': indicaciones, 'resultado': resultado},
-            ensure_ascii=False, indent=1), encoding='utf-8')
-    except Exception:
-        log.exception('escaner: no se pudo guardar el diagnóstico')

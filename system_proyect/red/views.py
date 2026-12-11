@@ -799,9 +799,7 @@ def gabinete_escanear(request):
     try:
         data = escaner.escanear(fotos, usuario=request.user.get_username(), notas=notas, indicaciones=indicaciones)
     except escaner.EscanerError as e:
-        escaner.guardar_diagnostico(fotos, notas, indicaciones, {'error': str(e)})
         return JsonResponse({'ok': False, 'error': str(e)}, status=422)
-    escaner.guardar_diagnostico(fotos, notas, indicaciones, data)
     _audit(request, 'Gabinete', 'escaneo IA', 'escanear',
            despues={'fotos': len(fotos), 'con_notas': sum(1 for n in request.POST.getlist('nota') if n.strip()), 'unidades_rack': data['unidades_rack'], 'equipos': len(data['equipos']), 'confianza': data['confianza']})
     return JsonResponse({'ok': True, **data})
