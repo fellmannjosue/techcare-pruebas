@@ -10,6 +10,7 @@ _RUTAS_PERMITIDAS = (
     '/mantenimiento-sistema/',
     '/reloj/',
     '/api/mantenimiento/',  # accesible para gestión de mantenimiento
+    '/equipos/api/latido/',  # <--- hecho por claude code (11-dic-2026): el aviso del .exe no se corta en mantenimiento
 )
 
 _AREA_GROUPS = {
@@ -35,7 +36,8 @@ SIEMPRE_EXENTOS     = SUPER_STAFF | STAFF_CON_EXCEPCION | CUENTA_AUDITORIA
 class SoloProgressMiddleware:
     """Restringe a usuarios del grupo solo_progress a únicamente la vista progress_report_bilingue."""
 
-    _RUTAS_LIBRES = ('/accounts/login/', '/accounts/logout/', '/static/', '/media/')
+    _RUTAS_LIBRES = ('/accounts/login/', '/accounts/logout/', '/static/', '/media/',
+                     '/equipos/api/latido/')   # <--- hecho por claude code (11-dic-2026): el aviso del .exe no se corta en mantenimiento
 
     def __init__(self, get_response):
         self.get_response = get_response

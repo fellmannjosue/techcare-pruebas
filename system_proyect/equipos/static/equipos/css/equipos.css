@@ -1,0 +1,18 @@
+/* <--- hecho por claude code (11-dic-2026): monitoreo de equipos (.exe) */
+.eq-punto { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; opacity: .55; margin-right: .35rem; vertical-align: middle; }
+.eq-punto.eq-on { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 25%, transparent); }
+.eq-azul { --tc-accent: #206bc4; }
+.eq-verde { --tc-accent: #2fb344; }
+.eq-naranja { --tc-accent: #f76707; }
+.eq-morado { --tc-accent: #ae3ec9; }
+.eq-tabla td { vertical-align: middle; }
+.eq-datos dt { font-weight: 500; color: var(--tblr-secondary, #667382); }
+.eq-linea { border-left: 2px solid var(--tblr-border-color, #e6e7e9); margin-left: .4rem; }
+.eq-ev { position: relative; padding: .35rem 0 .35rem 1.1rem; }
+.eq-ev::before { content: ''; position: absolute; left: -.42rem; top: .75rem; width: .7rem; height: .7rem; border-radius: 50%; background: var(--tblr-secondary, #667382); }
+.eq-ev-login::before, .eq-ev-abierta::before { background: #2fb344; }
+.eq-ev-logout::before, .eq-ev-cerrada::before { background: #d63939; }
+.eq-ev-registro::before { background: #206bc4; }
+.eq-ev-cambio_ip::before, .eq-ev-cambio_version::before, .eq-ev-cambio_usuario_windows::before { background: #f59f00; }
+.eq-ev-fecha { font-variant-numeric: tabular-nums; color: var(--tblr-secondary, #667382); margin-right: .5rem; }
+.eq-ev-tipo { font-weight: 600; }

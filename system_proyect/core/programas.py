@@ -37,6 +37,10 @@ PROGRAMAS = [
     {'key': 'camaras',       'label': 'Inventario y Mant. de Cámaras', 'icon': 'ti-camera',
      'prefijos': ('/inventario-camaras/',),
      'flags': ('show_camaras_inv',)},
+    # <--- hecho por claude code (11-dic-2026): monitoreo de equipos con el .exe (el latido /equipos/api/ nunca se bloquea)
+    {'key': 'equipos',       'label': 'Equipos (.exe)',               'icon': 'ti-devices',
+     'prefijos': ('/equipos/',), 'excepto': ('/equipos/api/',),
+     'flags': ()},
     {'key': 'desarrollo',    'label': 'Gestión de Desarrollo',        'icon': 'ti-clipboard-list',
      'prefijos': ('/desarrollo/',),
      'flags': ('nav_desarrollo',)},

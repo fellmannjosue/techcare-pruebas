@@ -108,6 +108,7 @@ INSTALLED_APPS = [
     'red',  # <--- hecho por claude code: ANA Network Manager (IPAM/documentación de red) — Fase 1
     'datashow',   # <--- hecho por claude code (03-nov-2026): Solicitud/reserva de DataShow con calendario y autorización
     'asistente',  # <--- hecho por claude code (26-oct-2026; producción 06-nov-2026): asistente IA (Claude)
+    'equipos',  # <--- hecho por claude code (11-dic-2026): monitoreo de los equipos con el .exe
 ]
 
 
@@ -128,6 +129,7 @@ MIDDLEWARE = [
     'core.middleware.MaintenanceModeMiddleware',
     'core.auditoria.AuditoriaMiddleware',   # <--- hecho por claude code (10-nov-2026): rol Auditoría (ve como superusuario, solo lectura; GET siempre en rollback)
     'core.middleware.EmbedVentanaMiddleware',   # <--- hecho por claude code (09-nov-2026): formularios dentro de la ventana «Registrar» (?embed=1)
+    'equipos.middleware.ActividadEquipoMiddleware',   # <--- hecho por claude code (11-dic-2026): pantallas abiertas desde cada equipo con el .exe
     'core.middleware.CanalAppMiddleware',   # <--- hecho por claude code (09-nov-2026): programas por canal (Web/.exe/APK)
     'simple_history.middleware.HistoryRequestMiddleware',
     # <--- hecho por claude code (seguridad): 2FA periódico por correo. Inactivo mientras

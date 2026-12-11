@@ -11,11 +11,13 @@
 //
 // Sigue siendo un envoltorio: no toca la base de datos ni usa API; solo muestra el sitio.
 const {
-  app, BaseWindow, WebContentsView, Menu, Tray, nativeImage, shell, ipcMain
+  app, BaseWindow, WebContentsView, Menu, Tray, nativeImage, shell, ipcMain, net
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
+const crypto = require('crypto');
 const { autoUpdater } = require('electron-updater');
 
 // URL de TechCare PRUEBAS (cámbiala aquí si el servidor cambia de IP/puerto).
@@ -42,6 +44,90 @@ let estadoUpdWeb = null;            // último estado que se avisa a la web/shel
 
 const VISTO_PATH = path.join(app.getPath('userData'), 'novedades_visto.json');
 const VENTANA_PATH = path.join(app.getPath('userData'), 'ventana.json');
+
+// ── Monitoreo del equipo (11-dic-2026) ───────────────────────────────────────
+// El servidor ve a todas las PC con la IP del router, así que cada equipo se identifica
+// solo: un identificador fijo (equipo.json) + nombre, IP local, MAC, usuario de Windows y
+// versión. Se envía al abrir, cada 5 min y al cerrar. Solo datos del equipo y de TechCare.
+const EQUIPO_PATH = path.join(app.getPath('userData'), 'equipo.json');
+const LATIDO_MS = 5 * 60 * 1000;
+const APP_ORIGEN = new URL(APP_URL).origin;
+let latidoTimer = null;
+let registrado = false;       // el servidor solo da de alta el equipo con sesión iniciada
+let ultimoIntento = 0;
+let cerrandoConAviso = false;
+
+function equipoId() {
+  try {
+    const d = JSON.parse(fs.readFileSync(EQUIPO_PATH, 'utf8'));
+    if (d && /^[0-9a-f-]{36}$/i.test(d.id || '')) return d.id;
+  } catch (e) { /* primera vez */ }
+  const id = crypto.randomUUID();
+  try { fs.writeFileSync(EQUIPO_PATH, JSON.stringify({ id })); } catch (e) { /* no-op */ }
+  return id;
+}
+const EQUIPO_ID = equipoId();
+
+function datosEquipo(evento) {
+  const ips = [];
+  const macs = [];
+  try {
+    for (const lista of Object.values(os.networkInterfaces())) {
+      for (const n of (lista || [])) {
+        if (n.internal || n.family !== 'IPv4') continue;
+        ips.push(n.address);
+        if (n.mac && n.mac !== '00:00:00:00:00:00') macs.push(n.mac);
+      }
+    }
+  } catch (e) { /* no-op */ }
+  let usuario = '';
+  try { usuario = os.userInfo().username; } catch (e) { /* no-op */ }
+  return {
+    equipo_id: EQUIPO_ID, evento, hostname: os.hostname(), usuario_windows: usuario,
+    so: os.type() + ' ' + os.release(), version_app: app.getVersion(),
+    ips: ips.slice(0, 8), macs: macs.slice(0, 8)
+  };
+}
+
+function enviarLatido(evento, alTerminar) {
+  const fin = () => { if (alTerminar) { const f = alTerminar; alTerminar = null; f(); } };
+  if (!siteView) { fin(); return; }
+  ultimoIntento = Date.now();
+  try {
+    const req = net.request({
+      method: 'POST', url: APP_ORIGEN + '/equipos/api/latido/',
+      session: siteView.webContents.session, useSessionCookies: true
+    });
+    req.setHeader('Content-Type', 'application/json');
+    req.setHeader('User-Agent', siteView.webContents.getUserAgent());
+    req.on('response', (r) => {
+      let cuerpo = '';
+      r.on('data', (c) => { if (cuerpo.length < 2048) cuerpo += c; });
+      r.on('end', () => {
+        try { const j = JSON.parse(cuerpo); if (j && typeof j.registrado === 'boolean') registrado = j.registrado; } catch (e) { /* no-op */ }
+        fin();
+      });
+    });
+    req.on('error', () => fin());   // sin red: se reintenta en el próximo latido
+    req.end(JSON.stringify(datosEquipo(evento)));
+  } catch (e) { fin(); }            // el monitoreo nunca rompe la app
+}
+
+function iniciarMonitoreo() {
+  const ses = siteView.webContents.session;
+  // El encabezado solo viaja a TechCare, nunca a otros sitios.
+  ses.webRequest.onBeforeSendHeaders({ urls: [APP_ORIGEN + '/*'] }, (d, cb) => {
+    d.requestHeaders['X-TechCare-Equipo'] = EQUIPO_ID;
+    cb({ requestHeaders: d.requestHeaders });
+  });
+  enviarLatido('abierta');
+  latidoTimer = setInterval(() => enviarLatido('latido'), LATIDO_MS);
+  // Antes del primer inicio de sesión el equipo no queda registrado: al navegar (p. ej. justo
+  // después de entrar) se vuelve a avisar, como mucho una vez cada 30 s.
+  siteView.webContents.on('did-navigate', () => {
+    if (!registrado && Date.now() - ultimoIntento > 30000) enviarLatido('abierta');
+  });
+}
 
 // ── Preferencias de ventana (tamaño/posición/zoom) ────────────────────────────
 function leerPrefsVentana() {
@@ -122,6 +208,7 @@ function crearVentana() {
   win.on('unmaximize', () => { colocarVistas(); aShell('win:estado', { maximized: false }); });
 
   cablearSitio();
+  iniciarMonitoreo();
   cargarSitio();
 
   // Mostrar la ventana cuando el shell ya pintó (evita el flash).
@@ -134,7 +221,18 @@ function crearVentana() {
 
   if (prefs.maximized) win.maximize();
 
-  win.on('close', guardarPrefsVentana);
+  win.on('close', (e) => {
+    guardarPrefsVentana();
+    if (cerrandoConAviso) return;
+    // Avisar que se cierra ANTES de salir (si no, la petición se corta y la PC sigue «en línea»).
+    e.preventDefault();
+    cerrandoConAviso = true;
+    if (latidoTimer) { clearInterval(latidoTimer); latidoTimer = null; }
+    let listo = false;
+    const cerrar = () => { if (listo) return; listo = true; if (win) win.close(); };
+    setTimeout(cerrar, 1500);
+    enviarLatido('cerrada', cerrar);
+  });
   win.on('closed', () => { win = null; shellView = null; siteView = null; });
 }
 
@@ -157,6 +255,8 @@ function fijarVista(modo, extra) {
 
 function cablearSitio() {
   const wc = siteView.webContents;
+  // Marca del .exe en el User-Agent (la usan el servidor y el monitoreo de equipos).
+  if (!/TechCareDesktop\//.test(wc.getUserAgent())) wc.setUserAgent(wc.getUserAgent() + ' TechCareDesktop/' + app.getVersion());
 
   // Ocultar el footer del sitio (copyright/versión/Novedades): es solo para la web.
   wc.on('dom-ready', () => {
@@ -391,7 +491,7 @@ ipcMain.on('win:max', () => { if (!win) return; win.isMaximized() ? win.unmaximi
 ipcMain.on('win:close', () => { if (win) win.close(); });
 
 // IPC de la ventana de actualización.
-ipcMain.on('upd:instalar', () => { try { autoUpdater.quitAndInstall(); } catch (e) { /* no-op */ } });
+ipcMain.on('upd:instalar', () => { cerrandoConAviso = true; try { autoUpdater.quitAndInstall(); } catch (e) { /* no-op */ } });  // la actualización cierra sin esperar el aviso
 ipcMain.on('upd:despues', () => { if (updaterWindow && !updaterWindow.isDestroyed()) updaterWindow.close(); });
 ipcMain.on('upd:reintentar', () => buscarActualizaciones(true));
 // Botón "Novedades" (en la barra nativa y en la cabecera del sitio).

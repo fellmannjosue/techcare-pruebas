@@ -1,0 +1,101 @@
+{% extends 'accounts/settings_base.html' %}{# <--- hecho por claude code (11-dic-2026): ficha de un equipo con el .exe #}
+{% load static %}
+{% block title %}{{ equipo.nombre }} · Equipos{% endblock %}
+{% block page_title %}<i class="ti ti-device-desktop me-2 text-pink"></i>{{ equipo.nombre }}{% if equipo.en_linea %} <span class="badge bg-green-lt text-green ms-2"><span class="eq-punto eq-on"></span>En línea</span>{% else %} <span class="badge bg-secondary-lt text-secondary ms-2"><span class="eq-punto"></span>Apagado</span>{% endif %}{% endblock %}
+{% block page_actions %}
+  <a href="{% url 'equipos:lista' %}" class="btn btn-ghost-secondary"><i class="ti ti-arrow-left me-1"></i>Equipos</a>
+{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'equipos/css/equipos.css' %}?v=2">{% endblock %}
+
+{% block settings_content %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+  <span class="text-secondary">Período:</span>
+  {% for d in periodos %}<a href="?dias={{ d }}" class="btn btn-sm {% if dias == d %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ d }} días</a>{% endfor %}
+</div>
+
+<ul class="nav nav-tabs" role="tablist">
+  <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#eq-datos" role="tab"><i class="ti ti-info-circle me-1"></i>Datos</a></li>
+  <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#eq-eventos" role="tab"><i class="ti ti-timeline me-1"></i>Eventos <span class="badge bg-secondary-lt ms-1">{{ eventos|length }}</span></a></li>
+  <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#eq-actividad" role="tab"><i class="ti ti-activity me-1"></i>Actividad</a></li>
+  <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#eq-auditoria" role="tab"><i class="ti ti-shield-check me-1"></i>Auditoría <span class="badge bg-secondary-lt ms-1">{{ auditoria|length }}</span></a></li>
+</ul>
+
+<div class="tab-content card card-body border-top-0 rounded-top-0">
+  <div class="tab-pane active show" id="eq-datos" role="tabpanel">
+    <div class="row g-4">
+      <div class="col-lg-7">
+        <dl class="row eq-datos mb-0">
+          <dt class="col-5">Nombre del equipo</dt><dd class="col-7">{{ equipo.hostname|default:'—' }}</dd>
+          <dt class="col-5">IP local</dt><dd class="col-7 font-monospace">{{ equipo.ips_locales|join:', '|default:'—' }}</dd>
+          <dt class="col-5">MAC</dt><dd class="col-7 font-monospace">{{ equipo.macs|join:', '|default:'—' }}</dd>
+          <dt class="col-5">Usuario de Windows</dt><dd class="col-7">{{ equipo.usuario_windows|default:'—' }}</dd>
+          <dt class="col-5">Usuario en TechCare</dt><dd class="col-7">{% if equipo.usuario_actual %}{{ equipo.usuario_actual.get_full_name|default:equipo.usuario_actual.username }} <span class="text-secondary small">desde {{ equipo.usuario_actual_desde|date:'d/m/Y H:i' }}</span>{% else %}<span class="text-secondary">Sin sesión</span>{% endif %}</dd>
+          <dt class="col-5">Versión del .exe</dt><dd class="col-7">{{ equipo.version_app|default:'—' }}</dd>
+          <dt class="col-5">Sistema operativo</dt><dd class="col-7">{{ equipo.so|default:'—' }}</dd>
+          <dt class="col-5">IP vista por el servidor</dt><dd class="col-7 font-monospace">{{ equipo.ip_vista|default:'—' }}</dd>
+          <dt class="col-5">Último aviso</dt><dd class="col-7">{{ equipo.ultima_vez|date:'d/m/Y H:i:s'|default:'—' }}</dd>
+          <dt class="col-5">Visto por primera vez</dt><dd class="col-7">{{ equipo.primera_vez|date:'d/m/Y H:i' }}</dd>
+          <dt class="col-5">Identificador</dt><dd class="col-7 font-monospace small text-secondary">{{ equipo.equipo_id }}</dd>
+        </dl>
+      </div>
+      <div class="col-lg-5">
+        <form method="post" class="card card-body bg-light-lt">
+          {% csrf_token %}
+          <h4 class="mb-3"><i class="ti ti-pencil me-1"></i>Identificar el equipo</h4>
+          <label class="form-label">Alias</label>
+          <input name="alias" value="{{ equipo.alias }}" maxlength="100" class="form-control mb-3" placeholder="Ej.: Laboratorio BL · PC 07">
+          <label class="form-label">Ubicación</label>
+          <input name="ubicacion" value="{{ equipo.ubicacion }}" maxlength="150" class="form-control mb-3" placeholder="Ej.: Edificio B, aula 12">
+          <button class="btn btn-primary"><i class="ti ti-device-floppy me-1"></i>Guardar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="eq-eventos" role="tabpanel">
+    {% if eventos %}
+    <ul class="eq-linea list-unstyled mb-0">
+      {% for ev in eventos %}
+      <li class="eq-ev eq-ev-{{ ev.tipo }}">
+        <span class="eq-ev-fecha">{{ ev.fecha|date:'d/m/Y H:i' }}</span>
+        <span class="eq-ev-tipo">{{ ev.get_tipo_display }}</span>
+        {% if ev.usuario %}<span class="text-secondary">· {{ ev.usuario.get_full_name|default:ev.usuario.username }}</span>{% endif %}
+        {% if ev.tipo == 'cambio_ip' %}<span class="text-secondary small font-monospace">· {{ ev.detalle.antes|join:', '|default:'—' }} → {{ ev.detalle.ahora|join:', '|default:'—' }}</span>{% elif ev.detalle.antes or ev.detalle.ahora %}<span class="text-secondary small">· {{ ev.detalle.antes|default:'—' }} → {{ ev.detalle.ahora|default:'—' }}</span>{% endif %}{% if ev.detalle.implicito %}<span class="badge bg-secondary-lt text-secondary ms-1" title="La sesión ya estaba abierta al abrir el programa">sesión ya abierta</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-secondary mb-0">Sin eventos en este período.</p>{% endif %}
+  </div>
+
+  <div class="tab-pane" id="eq-actividad" role="tabpanel">
+    <div class="row g-4">
+      <div class="col-lg-4">
+        <h4>Por programa</h4>
+        <table class="table table-sm"><thead><tr><th>Programa</th><th class="text-end">Pantallas</th></tr></thead><tbody>
+          {% for p in por_programa %}<tr><td>{{ p.programa_label }}</td><td class="text-end">{{ p.paginas }}</td></tr>{% empty %}<tr><td colspan="2" class="text-secondary">Sin actividad.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="col-lg-8">
+        <h4>Por día y usuario</h4>
+        <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Fecha</th><th>Usuario</th><th>Programa</th><th class="text-end">Pantallas</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>
+          {% for a in actividad %}<tr><td class="text-nowrap">{{ a.fecha|date:'d/m/Y' }}</td><td>{{ a.usuario.get_full_name|default:a.usuario.username|default:'—' }}</td><td>{{ a.programa_label }}</td><td class="text-end">{{ a.paginas }}</td><td>{{ a.primera|date:'H:i' }}</td><td>{{ a.ultima|date:'H:i' }}</td></tr>{% empty %}<tr><td colspan="6" class="text-secondary">Sin actividad.</td></tr>{% endfor %}
+        </tbody></table></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tab-pane" id="eq-auditoria" role="tabpanel">
+    <p class="text-secondary small"><i class="ti ti-info-circle me-1"></i><b>Atribución por horario de sesión:</b> cambios que hicieron los usuarios mientras tenían la sesión abierta en este equipo (desde que iniciaron hasta que cerraron sesión, cerraron el programa o entró otra persona). Si esa misma persona trabajaba a la vez en otra computadora, esos cambios también aparecen aquí.{% if auditoria_recortada %} Se muestran los {{ auditoria_max }} más recientes.{% endif %}</p>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Tabla</th><th>Registro</th><th>Cambios</th></tr></thead><tbody>
+      {% for ev in auditoria %}<tr>
+        <td class="text-nowrap">{{ ev.fecha|date:'d/m/Y H:i' }}</td>
+        <td>{{ ev.usuario|default:'—' }}</td>
+        <td><span class="badge bg-{{ ev.color }}-lt text-{{ ev.color }}"><i class="ti {{ ev.icon }} me-1"></i>{{ ev.tipo }}</span></td>
+        <td>{{ ev.tabla }}</td>
+        <td>{{ ev.registro|truncatechars:60 }}</td>
+        <td class="small">{% for c in ev.cambios|slice:':6' %}<div><b>{{ c.campo }}</b>: {{ c.old|truncatechars:30 }} → {{ c.new|truncatechars:30 }}</div>{% endfor %}</td>
+      </tr>{% empty %}<tr><td colspan="6" class="text-secondary">Sin cambios registrados desde este equipo en el período.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+</div>
+{% endblock %}

@@ -34,6 +34,8 @@
     <ul class="navbar-nav collapse ps-4" id="sbMonitoreo">
       <li class="nav-item"><a class="nav-link" href="{% url 'settings_auditoria' %}"><span class="nav-link-icon"><i class="ti ti-shield-check"></i></span><span class="nav-link-title">Auditoría</span></a></li>
       <li class="nav-item"><a class="nav-link" href="{% url 'settings_actividad' %}"><span class="nav-link-icon"><i class="ti ti-activity"></i></span><span class="nav-link-title">Actividad</span></a></li>
+      {# <--- hecho por claude code (11-dic-2026): equipos con el .exe #}
+      <li class="nav-item"><a class="nav-link" href="{% url 'equipos:lista' %}"><span class="nav-link-icon"><i class="ti ti-devices"></i></span><span class="nav-link-title">Equipos (.exe)</span></a></li>
     </ul>
   </li>
 

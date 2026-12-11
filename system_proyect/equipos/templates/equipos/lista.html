@@ -1,0 +1,61 @@
+{% extends 'accounts/settings_base.html' %}{# <--- hecho por claude code (11-dic-2026): monitoreo de equipos con el .exe #}
+{% load static %}
+{% block title %}Equipos (.exe){% endblock %}
+{% block page_title %}<i class="ti ti-devices me-2 text-pink"></i>Equipos con TechCare (.exe){% endblock %}
+{% block page_actions %}
+  <a href="{% url 'equipos:excel' %}?{{ request.GET.urlencode }}" class="btn btn-success"><i class="ti ti-file-spreadsheet me-1"></i>Excel</a>
+{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'equipos/css/equipos.css' %}?v=2">{% endblock %}
+
+{% block settings_content %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="tc-stat eq-azul"><span class="tc-stat-ico"><i class="ti ti-devices"></i></span><div><div class="tc-stat-num">{{ total }}</div><div class="tc-stat-lbl">Equipos registrados</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat eq-verde"><span class="tc-stat-ico"><i class="ti ti-plug-connected"></i></span><div><div class="tc-stat-num">{{ en_linea }}</div><div class="tc-stat-lbl">En línea ahora</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat eq-naranja"><span class="tc-stat-ico"><i class="ti ti-browser"></i></span><div><div class="tc-stat-num">{{ paginas_hoy }}</div><div class="tc-stat-lbl">Pantallas abiertas hoy</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat eq-morado"><span class="tc-stat-ico"><i class="ti ti-users"></i></span><div><div class="tc-stat-num">{{ usuarios_hoy }}</div><div class="tc-stat-lbl">Usuarios hoy desde el .exe</div></div></div></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <form method="get" class="row g-2 w-100 align-items-center">
+      <div class="col-md-5"><input type="search" name="q" value="{{ filtros.q }}" class="form-control" placeholder="Buscar equipo, IP, MAC, usuario o ubicación…"></div>
+      <div class="col-md-3">
+        <select name="estado" class="form-select">
+          <option value="">Todos los estados</option>
+          <option value="linea" {% if filtros.estado == 'linea' %}selected{% endif %}>En línea</option>
+          <option value="apagado" {% if filtros.estado == 'apagado' %}selected{% endif %}>Apagado / cerrado</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <select name="version" class="form-select">
+          <option value="">Toda versión</option>
+          {% for v in versiones %}<option value="{{ v }}" {% if filtros.version == v %}selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-flex gap-2"><button class="btn btn-primary flex-fill"><i class="ti ti-filter me-1"></i>Filtrar</button>{% if filtros.q or filtros.estado or filtros.version %}<a href="{% url 'equipos:lista' %}" class="btn btn-ghost-secondary" title="Quitar filtros"><i class="ti ti-x"></i></a>{% endif %}</div>
+    </form>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table eq-tabla">
+      <thead><tr><th>Estado</th><th>Equipo</th><th>IP local</th><th>MAC</th><th>Usuario de Windows</th><th>Usuario en TechCare</th><th>Versión</th><th>Último aviso</th></tr></thead>
+      <tbody>
+      {% for e in equipos %}
+        <tr>
+          <td>{% if e.en_linea %}<span class="badge bg-green-lt text-green"><span class="eq-punto eq-on"></span>En línea</span>{% else %}<span class="badge bg-secondary-lt text-secondary"><span class="eq-punto"></span>Apagado</span>{% endif %}</td>
+          <td><a href="{% url 'equipos:detalle' e.pk %}" class="fw-bold">{{ e.nombre }}</a>{% if e.alias and e.hostname %}<div class="text-secondary small">{{ e.hostname }}</div>{% endif %}{% if e.ubicacion %}<div class="text-secondary small"><i class="ti ti-map-pin"></i> {{ e.ubicacion }}</div>{% endif %}</td>
+          <td class="font-monospace">{{ e.ip_principal|default:'—' }}{% if e.ips_locales|length > 1 %} <span class="text-secondary small">+{{ e.ips_locales|length|add:'-1' }}</span>{% endif %}</td>
+          <td class="font-monospace small">{{ e.mac_principal|default:'—' }}</td>
+          <td>{{ e.usuario_windows|default:'—' }}</td>
+          <td>{% if e.usuario_actual %}{{ e.usuario_actual.get_full_name|default:e.usuario_actual.username }}{% else %}<span class="text-secondary">Sin sesión</span>{% endif %}</td>
+          <td><span class="badge bg-blue-lt text-blue">{{ e.version_app|default:'?' }}</span></td>
+          <td class="text-nowrap">{{ e.ultima_vez|date:'d/m/Y H:i'|default:'—' }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-center text-secondary py-5"><i class="ti ti-devices-off fs-1 d-block mb-2"></i>Todavía no hay equipos. Aparecen solos cuando se abre el .exe de TechCare en una computadora.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card-footer text-secondary small">Un equipo sale «En línea» si el .exe está abierto y avisó en los últimos {{ en_linea_min }} minutos. Solo se registra lo que se hace dentro de TechCare.</div>
+</div>
+{% endblock %}

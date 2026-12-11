@@ -50,6 +50,7 @@ POST_PERMITIDOS = (
     '/core/api/notificaciones/marcar/',
     '/core/api/version/visto/',   # «Entendido» de Novedades (si no, la ventana sale en cada recarga)
     '/notas-parcial/leer-notificacion/',
+    '/equipos/api/latido/',   # <--- hecho por claude code (11-dic-2026): el .exe del auditor también avisa que está abierto
 )
 
 _SEGUROS = ('GET', 'HEAD', 'OPTIONS')

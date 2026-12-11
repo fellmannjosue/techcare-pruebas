@@ -14,6 +14,7 @@ MODULOS = {
     'inventario_camaras': ('soporte', 'Cámaras', 'videocam'),
     'red': ('soporte', 'Red (IPAM)', 'lan'),
     'desarrollo': ('soporte', 'Gestión de Desarrollo', 'code'),
+    'equipos': ('soporte', 'Equipos (.exe)', 'devices'),  # <--- hecho por claude code (11-dic-2026)
     'calculadoras': ('soporte', 'Calculadoras', 'calculate'),
     # Académico
     'conducta': ('academico', 'Conducta', 'menu_book'),
