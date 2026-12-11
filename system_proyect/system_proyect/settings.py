@@ -109,6 +109,7 @@ INSTALLED_APPS = [
     'datashow',   # <--- hecho por claude code (03-nov-2026): Solicitud/reserva de DataShow con calendario y autorización
     'asistente',  # <--- hecho por claude code (26-oct-2026; producción 06-nov-2026): asistente IA (Claude)
     'equipos',  # <--- hecho por claude code (11-dic-2026): monitoreo de los equipos con el .exe
+    'lecturas_sql',  # <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server
 ]
 
 
@@ -126,6 +127,7 @@ MIDDLEWARE = [
     'core.middleware.SesionInactividadMiddleware',   # <--- hecho por claude code (28-sep-2026): caducidad deslizante por inactividad
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'lecturas_sql.middleware.LecturasSQLMiddleware',   # <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server (ANTES de Auditoría: fuera de su rollback)
     'core.middleware.MaintenanceModeMiddleware',
     'core.auditoria.AuditoriaMiddleware',   # <--- hecho por claude code (10-nov-2026): rol Auditoría (ve como superusuario, solo lectura; GET siempre en rollback)
     'core.middleware.EmbedVentanaMiddleware',   # <--- hecho por claude code (09-nov-2026): formularios dentro de la ventana «Registrar» (?embed=1)

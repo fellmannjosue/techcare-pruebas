@@ -41,6 +41,10 @@ PROGRAMAS = [
     {'key': 'equipos',       'label': 'Equipos (.exe)',               'icon': 'ti-devices',
      'prefijos': ('/equipos/',), 'excepto': ('/equipos/api/',),
      'flags': ()},
+    # <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server
+    {'key': 'lecturas_sql',  'label': 'Lecturas SQL Server',          'icon': 'ti-database-search',
+     'prefijos': ('/lecturas-sql/',),
+     'flags': ()},
     {'key': 'desarrollo',    'label': 'Gestión de Desarrollo',        'icon': 'ti-clipboard-list',
      'prefijos': ('/desarrollo/',),
      'flags': ('nav_desarrollo',)},

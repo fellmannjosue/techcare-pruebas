@@ -1,0 +1,27 @@
+/* <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server */
+.ls-azul { --tc-accent: #206bc4; }
+.ls-morado { --tc-accent: #ae3ec9; }
+.ls-verde { --tc-accent: #2fb344; }
+.ls-naranja { --tc-accent: #f76707; }
+.ls-cuerpo { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.ls-tabla { flex: 999 1 560px; min-width: 0; margin: 0; }
+.ls-detalle { flex: 1 1 300px; margin: 0; border-color: #bfdbfe; }
+.ls-ruta { max-width: 260px; }
+.ls-sel td { background: #eff6ff !important; }
+.ls-dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .9rem; margin: 0 0 .5rem; font-size: .875rem; }
+.ls-dl dt { color: var(--tblr-secondary, #667382); font-weight: 500; }
+.ls-dl dd { margin: 0; min-width: 0; }
+.ls-base-academico_real { background: #dbeafe; color: #1e40af; }
+.ls-base-padres_sqlserver { background: #e0e7ff; color: #3730a3; }
+.ls-base-zkbio_sqlserver { background: #ffedd5; color: #9a3412; }
+.ls-alerta { display: flex; gap: .8rem; align-items: center; padding: .7rem .9rem; border-radius: .6rem; border: 1px solid; flex-wrap: wrap; }
+.ls-alerta-ico { font-size: 1.35rem; }
+.ls-alerta-masiva { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.ls-alerta-fuera_horario { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+.ls-alerta-primera_base { background: #eff6ff; border-color: #bfdbfe; color: #1e40af; }
+.ls-alerta-muchas_descargas { background: #faf5ff; border-color: #e9d5ff; color: #6b21a8; }
+.ls-alerta a { color: inherit; text-decoration: underline; }
+.ls-regla { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; align-items: center; }
+.ls-regla .form-check { min-width: 240px; }
+.ls-num { width: 4.5rem; }
+.ls-num-l { width: 7rem; }

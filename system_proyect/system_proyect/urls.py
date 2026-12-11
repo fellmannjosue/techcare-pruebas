@@ -62,6 +62,7 @@ urlpatterns = [
     # <--- hecho por claude code: Gestión de Desarrollo (requerimientos y proyectos)
     path('desarrollo/', include(('desarrollo.urls', 'desarrollo'), namespace='desarrollo')),
     path('equipos/', include(('equipos.urls', 'equipos'), namespace='equipos')),  # <--- hecho por claude code (11-dic-2026): equipos con el .exe
+    path('lecturas-sql/', include(('lecturas_sql.urls', 'lecturas_sql'), namespace='lecturas_sql')),  # <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server
     path('red/', include(('red.urls', 'red'), namespace='red')),  # <--- hecho por claude code: ANA Network Manager
     # ──────────────────────────────────────────────────────────────────────────
     # 8) Módulo de reloj

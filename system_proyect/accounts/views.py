@@ -1386,6 +1386,8 @@ GRUPOS_SUPER = [
         {'t': 'Actividad', 's': 'Logs de actividad', 'i': 'ti-activity', 'c': '#0ca678', 'url': 'settings_actividad'},
         # <--- hecho por claude code (11-dic-2026): equipos donde está instalado el .exe
         {'t': 'Equipos (.exe)', 's': 'PCs con TechCare: estado, actividad y auditoría', 'i': 'ti-devices', 'c': '#d6336c', 'url': 'equipos:lista'},
+        # <--- hecho por claude code (11-dic-2026): quién lee de SQL Server
+        {'t': 'Lecturas SQL Server', 's': 'Quién lee del Académico y del Reloj · alertas', 'i': 'ti-database-search', 'c': '#1971c2', 'url': 'lecturas_sql:lista'},
      ]},
     {'key': 'permisos', 'titulo': 'Permisos', 'icon': 'ti-shield-lock', 'color': '#EE82EE',
      'desc': 'Accesos, coordinadores y desbloqueo de login',

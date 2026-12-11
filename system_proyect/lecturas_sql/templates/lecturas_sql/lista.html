@@ -1,0 +1,113 @@
+{% extends 'accounts/settings_base.html' %}{# <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server (por acción + alertas) #}
+{% load static %}
+{% block title %}Lecturas SQL Server{% endblock %}
+{% block page_title %}<i class="ti ti-database-search me-2 text-pink"></i>Lecturas SQL Server{% endblock %}
+{% block page_actions %}
+  <a href="{% url 'lecturas_sql:excel' %}?{{ params }}" class="btn btn-success"><i class="ti ti-file-spreadsheet me-1"></i>Excel</a>
+{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lecturas_sql/css/lecturas.css' %}?v=1">{% endblock %}
+
+{% block settings_content %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-3"><div class="tc-stat ls-azul"><span class="tc-stat-ico"><i class="ti ti-click"></i></span><div><div class="tc-stat-num">{{ acciones_hoy|floatformat:"0g" }}</div><div class="tc-stat-lbl">Acciones hoy</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat ls-morado"><span class="tc-stat-ico"><i class="ti ti-download"></i></span><div><div class="tc-stat-num">{{ descargas_hoy }}</div><div class="tc-stat-lbl">Descargas hoy</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat ls-verde"><span class="tc-stat-ico"><i class="ti ti-users"></i></span><div><div class="tc-stat-num">{{ usuarios_hoy }}</div><div class="tc-stat-lbl">Usuarios hoy</div></div></div></div>
+  <div class="col-6 col-xl-3"><div class="tc-stat ls-naranja"><span class="tc-stat-ico"><i class="ti ti-table"></i></span><div><div class="tc-stat-num">{{ filas_hoy|floatformat:"0g" }}</div><div class="tc-stat-lbl">Filas leídas hoy</div></div></div></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title"><i class="ti ti-alert-triangle me-2 text-orange"></i>Alertas</h3>{% if alertas_pendientes %}<span class="badge bg-red-lt text-red ms-2">{{ alertas_pendientes }} sin revisar</span>{% endif %}<a href="#reglas" class="ms-auto small">Reglas de alerta</a></div>
+  <div class="card-body d-flex flex-column gap-2">
+    {% for a in alertas %}
+    <div class="ls-alerta ls-alerta-{{ a.tipo }}">
+      <i class="ti {% if a.tipo == 'masiva' %}ti-alert-triangle{% elif a.tipo == 'fuera_horario' %}ti-clock-exclamation{% elif a.tipo == 'primera_base' %}ti-info-circle{% else %}ti-download{% endif %} ls-alerta-ico" aria-hidden="true"></i>
+      <div class="flex-fill min-w-0"><div class="fw-bold">{{ a.get_tipo_display }}</div><div class="small">{{ a.mensaje }}{% if a.lectura_id %} · <a href="?sel={{ a.lectura_id }}&amp;desde={{ a.dia|date:'Y-m-d' }}&amp;hasta={{ a.dia|date:'Y-m-d' }}">ver acción</a>{% endif %}</div></div>
+      <span class="small text-nowrap">{{ a.fecha|date:'d/m H:i' }}</span>
+      {% if es_super %}<form method="post" action="{% url 'lecturas_sql:alerta_revisada' a.pk %}">{% csrf_token %}<input type="hidden" name="volver" value="{{ request.get_full_path }}"><button class="btn btn-sm btn-outline-secondary">Revisada</button></form>{% endif %}
+    </div>
+    {% empty %}
+    <div class="text-secondary"><i class="ti ti-circle-check text-green me-1"></i>No hay alertas pendientes.</div>
+    {% endfor %}
+    {% if alertas_recientes %}<details class="mt-1"><summary class="small text-secondary">Últimas revisadas</summary><ul class="small mt-2 mb-0">{% for a in alertas_recientes %}<li>{{ a.fecha|date:'d/m H:i' }} · {{ a.get_tipo_display }} · {{ a.mensaje }} <span class="text-secondary">(revisó {{ a.revisada_por.get_full_name|default:a.revisada_por.username|default:'—' }})</span></li>{% endfor %}</ul></details>{% endif %}
+  </div>
+</div>
+
+<form method="get" class="card card-body mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3"><label class="form-label small">Usuario o pantalla</label><input type="search" name="q" value="{{ f.q }}" class="form-control" placeholder="Nombre, usuario o pantalla"></div>
+    <div class="col-md-2"><label class="form-label small">Base</label><select name="base" class="form-select"><option value="">Todas</option>{% for k, v in bases %}<option value="{{ k }}" {% if f.base == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label small">Tipo</label><select name="tipo" class="form-select"><option value="">Todos</option><option value="vista" {% if f.tipo == 'vista' %}selected{% endif %}>Vistas</option><option value="descarga" {% if f.tipo == 'descarga' %}selected{% endif %}>Descargas</option><option value="accion" {% if f.tipo == 'accion' %}selected{% endif %}>Acciones (guardar)</option></select></div>
+    <div class="col-md-2"><label class="form-label small">Desde</label><input type="date" name="desde" value="{{ f.desde|date:'Y-m-d' }}" class="form-control"></div>
+    <div class="col-md-2"><label class="form-label small">Hasta</label><input type="date" name="hasta" value="{{ f.hasta|date:'Y-m-d' }}" class="form-control"></div>
+    <div class="col-md-1"><button class="btn btn-primary w-100" title="Filtrar"><i class="ti ti-filter"></i></button></div>
+  </div>
+</form>
+
+<div class="ls-cuerpo">
+  <div class="card ls-tabla">
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>Fecha</th><th>Usuario</th><th>Pantalla</th><th>Base</th><th>Tipo</th><th class="text-end">Consultas</th><th class="text-end">Filas</th></tr></thead>
+        <tbody>
+        {% for l in pagina %}
+          <tr class="{% if sel and sel.pk == l.pk %}ls-sel{% endif %}">
+            <td class="text-nowrap"><a href="?{{ params }}&amp;page={{ pagina.number }}&amp;sel={{ l.pk }}">{{ l.fecha|date:'d/m H:i' }}</a>{% if l.repeticiones > 1 %} <span class="badge bg-secondary-lt" title="Repetida seguida">×{{ l.repeticiones }}</span>{% endif %}</td>
+            <td>{{ l.usuario.get_full_name|default:l.username }}</td>
+            <td>{{ l.programa }}<div class="small text-secondary text-truncate ls-ruta">{{ l.ruta }}</div></td>
+            <td>{% for b in l.bases %}<span class="badge ls-base-{{ b }}">{% if b == 'zkbio_sqlserver' %}Reloj{% elif b == 'padres_sqlserver' %}Test2{% else %}Académico{% endif %}</span> {% endfor %}</td>
+            <td>{% if l.tipo == 'descarga' %}<span class="badge bg-purple-lt text-purple">Descarga</span>{% elif l.tipo == 'accion' %}<span class="badge bg-yellow-lt text-yellow">Acción</span>{% else %}<span class="badge bg-secondary-lt text-secondary">Vista</span>{% endif %}</td>
+            <td class="text-end">{{ l.consultas|floatformat:"0g" }}</td>
+            <td class="text-end">{{ l.filas|floatformat:"0g" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center text-secondary py-5"><i class="ti ti-database-off fs-1 d-block mb-2"></i>Sin lecturas a SQL Server en este período.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if pagina.paginator.num_pages > 1 %}
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <span class="small text-secondary">{{ pagina.paginator.count|floatformat:"0g" }} acciones · página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+      <div class="btn-group">{% if pagina.has_previous %}<a class="btn btn-sm" href="?{{ params }}&amp;page={{ pagina.previous_page_number }}">Anterior</a>{% endif %}{% if pagina.has_next %}<a class="btn btn-sm" href="?{{ params }}&amp;page={{ pagina.next_page_number }}">Siguiente</a>{% endif %}</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="card card-body ls-detalle">
+    {% if sel %}
+      <div class="small text-secondary text-uppercase">Detalle de la acción</div>
+      <h3 class="mb-2">{{ sel.programa }}</h3>
+      <dl class="ls-dl">
+        <dt>Usuario</dt><dd>{{ sel.usuario.get_full_name|default:sel.username }}</dd>
+        <dt>Fecha</dt><dd>{{ sel.fecha|date:'d/m/Y H:i:s' }}{% if sel.repeticiones > 1 %}<br><span class="text-secondary small">repetida {{ sel.repeticiones }} veces hasta {{ sel.ultima|date:'H:i:s' }}</span>{% endif %}</dd>
+        <dt>Ruta</dt><dd class="font-monospace small text-break">{{ sel.metodo }} {{ sel.ruta }}{% if sel.parametros %}?{{ sel.parametros }}{% endif %}</dd>
+        <dt>IP · equipo</dt><dd>{{ sel.ip|default:'—' }}{% if sel.equipo_nombre %} · {% if equipos_activo and sel.equipo_ref %}<a href="/equipos/{{ sel.equipo_ref }}/">{{ sel.equipo_nombre }}</a>{% else %}{{ sel.equipo_nombre }}{% endif %}{% endif %}</dd>
+        <dt>Tiempo</dt><dd>{{ sel.tiempo_ms|floatformat:"0g" }} ms · {{ sel.consultas }} consulta{{ sel.consultas|pluralize }}</dd>
+      </dl>
+      <div class="border-top pt-2 mt-1">
+        <div class="small fw-bold text-secondary mb-2">Qué leyó</div>
+        {% for nombre, d in sel.objetos_orden %}
+          <div class="d-flex justify-content-between gap-2 small"><span class="font-monospace text-break">{{ nombre }}</span><span class="text-secondary text-nowrap">{{ d.filas|floatformat:"0g" }} fila{{ d.filas|pluralize }}</span></div>
+        {% empty %}<div class="small text-secondary">Sin detalle.</div>{% endfor %}
+      </div>
+    {% else %}
+      <div class="text-secondary text-center py-4"><i class="ti ti-hand-click fs-1 d-block mb-2"></i>Toca la fecha de una acción para ver qué leyó.</div>
+    {% endif %}
+  </aside>
+</div>
+
+<div class="card mt-3" id="reglas">
+  <div class="card-header"><h3 class="card-title"><i class="ti ti-adjustments me-2"></i>Reglas de alerta</h3><span class="ms-auto small text-secondary">Avisan por la campana al superusuario</span></div>
+  <form method="post" action="{% url 'lecturas_sql:reglas' %}" class="card-body">
+    {% csrf_token %}
+    <fieldset {% if not es_super %}disabled{% endif %} class="d-flex flex-column gap-3">
+      <div class="ls-regla"><label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" name="masiva_activa" value="1" {% if reglas.masiva_activa %}checked{% endif %}><span class="form-check-label fw-bold">Lectura masiva</span></label><span class="small">Alerta si en un día lee más de <input type="number" name="masiva_factor" value="{{ reglas.masiva_factor }}" min="2" max="100" class="form-control form-control-sm d-inline-block ls-num"> veces su promedio (y al menos <input type="number" name="masiva_minimo" value="{{ reglas.masiva_minimo }}" min="100" class="form-control form-control-sm d-inline-block ls-num-l"> filas).</span></div>
+      <div class="ls-regla"><label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" name="horario_activa" value="1" {% if reglas.horario_activa %}checked{% endif %}><span class="form-check-label fw-bold">Descarga fuera de horario</span></label><span class="small">Horario normal: lunes a viernes de <input type="number" name="horario_desde" value="{{ reglas.horario_desde }}" min="0" max="23" class="form-control form-control-sm d-inline-block ls-num"> a <input type="number" name="horario_hasta" value="{{ reglas.horario_hasta }}" min="1" max="24" class="form-control form-control-sm d-inline-block ls-num"> h.</span></div>
+      <div class="ls-regla"><label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" name="primera_activa" value="1" {% if reglas.primera_activa %}checked{% endif %}><span class="form-check-label fw-bold">Primera vez en una base</span></label><span class="small">Alerta cuando alguien consulta una base que nunca había usado (empieza tras la primera semana de registro).</span></div>
+      <div class="ls-regla"><label class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" name="descargas_activa" value="1" {% if reglas.descargas_activa %}checked{% endif %}><span class="form-check-label fw-bold">Muchas descargas</span></label><span class="small">Alerta si supera <input type="number" name="descargas_maximo" value="{{ reglas.descargas_maximo }}" min="1" max="1000" class="form-control form-control-sm d-inline-block ls-num"> descargas en un día.</span></div>
+      {% if es_super %}<div><button class="btn btn-primary"><i class="ti ti-device-floppy me-1"></i>Guardar reglas</button></div>{% endif %}
+    </fieldset>
+  </form>
+</div>
+<p class="small text-secondary mt-3 mb-0">Se registra una fila por cada pantalla, descarga o acción de TechCare que leyó de SQL Server (Académico, Test2 o Reloj). Las repeticiones seguidas de la misma acción se suman en una sola fila. Lo que se lee desde otros programas (Access, SSMS) no pasa por TechCare y no aparece aquí.</p>
+{% endblock %}

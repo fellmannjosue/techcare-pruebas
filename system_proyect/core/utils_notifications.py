@@ -24,6 +24,7 @@ _MODULO_LABEL = {
     'tickets':       'Soporte Técnico',
     'mantenimiento_mecanico': 'Mantenimiento Mecánico',   # <--- hecho por claude code (01-oct-2026)
     'datashow':      'Solicitud de DataShow',   # <--- hecho por claude code (03-nov-2026)
+    'lecturas_sql':  'Lecturas SQL Server',   # <--- hecho por claude code (11-dic-2026)
     'vehiculos': 'Mantenimiento de vehículos',   # <--- hecho por claude code (12-oct-2026)
     'conducta':      'Conducta',
     'reloj':         'Control de Horario',
