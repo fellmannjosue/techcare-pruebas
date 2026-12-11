@@ -78,10 +78,12 @@
       {% endif %}
       {% if cfg_monitoreo %}
       <details class="cfg-acc" style="--c:#7048e8">
-        <summary><span class="cfg-gi"><i class="ti ti-eye"></i></span>Auditoría y monitoreo<span class="cfg-n">{% if request.user.is_superuser %}3{% else %}2{% endif %}</span><i class="ti ti-chevron-down cfg-car"></i></summary>
+        <summary><span class="cfg-gi"><i class="ti ti-eye"></i></span>Auditoría y monitoreo<span class="cfg-n">{% if request.user.is_superuser %}4{% else %}3{% endif %}</span><i class="ti ti-chevron-down cfg-car"></i></summary>
         <div class="cfg-in">
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_auditoria' %} active{% endif %}" href="{% url 'settings_auditoria' %}" style="--c:#7048e8"><i class="ti ti-eye"></i>Auditoría</a>
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_actividad' %} active{% endif %}" href="{% url 'settings_actividad' %}" style="--c:#7048e8"><i class="ti ti-activity"></i>Actividad</a>
+          {# <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server #}
+          <a class="cfg-link{% if request.resolver_match.app_name == 'lecturas_sql' %} active{% endif %}" href="{% url 'lecturas_sql:lista' %}" style="--c:#7048e8"><i class="ti ti-database-search"></i>Lecturas SQL Server</a>
           {% if request.user.is_superuser %}
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_logs' or active_tab == 'logs' %} active{% endif %}" href="{% url 'settings_logs' %}" style="--c:#7048e8"><i class="ti ti-terminal-2"></i>Logs del Sistema</a>
           {% endif %}

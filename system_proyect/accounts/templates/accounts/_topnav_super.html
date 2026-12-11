@@ -38,6 +38,8 @@
       <div class="tc-dd-subitems">
         <a class="tc-dd-link" href="{% url 'settings_auditoria' %}" style="--ia:#206bc4;"><i class="ti ti-shield-check"></i><span>Auditoría</span></a>
         <a class="tc-dd-link" href="{% url 'settings_actividad' %}" style="--ia:#0ca678;"><i class="ti ti-activity"></i><span>Actividad</span></a>
+        {# <--- hecho por claude code (11-dic-2026): bitácora de lecturas a SQL Server #}
+        <a class="tc-dd-link" href="{% url 'lecturas_sql:lista' %}" style="--ia:#1971c2;"><i class="ti ti-database-search"></i><span>Lecturas SQL Server</span></a>
       </div>
     </div>
     <div class="tc-dd-sub">
