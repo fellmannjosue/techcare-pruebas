@@ -4,7 +4,7 @@ Envoltorio **WebView** nativo (Java, sin dependencias externas) que abre la web 
 **pruebas** de TechCare. Es el equivalente móvil del `.exe` de la carpeta `desktop/`:
 **solo abre la URL**, toda la lógica vive en el sitio web.
 
-- **A dónde se conecta:** `http://192.168.10.6:451/` (servidor de pruebas, en la LAN).
+- **A dónde se conecta:** `http://192.168.10.6:455/` (servidor de pruebas, en la LAN).
   → **Solo funciona dentro del WiFi de ANA.** Fuera de la red muestra un aviso.
 - **Firma:** APK de *depuración* (debug). Se instala por *sideload* (no Google Play).
 - **Versión:** `app/build.gradle` → `versionName` / `versionCode` (hoy `7.9.98-beta`).
