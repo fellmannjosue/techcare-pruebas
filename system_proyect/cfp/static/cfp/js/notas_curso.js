@@ -171,11 +171,12 @@ let _horasTimer = null;
 function _horasCambio() {
   recalcHoras();
   clearTimeout(_horasTimer);
-  _horasTimer = setTimeout(autoguardarHoras, 1000);   // 1 s tras dejar de escribir
+  _horasTimer = setTimeout(function () { _horasTimer = null; autoguardarHoras(); }, 1000);   // 1 s tras dejar de escribir
 }
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('.meta-input, .hora-input').forEach(function (el) {
     el.addEventListener('input', _horasCambio);
-    el.addEventListener('change', function () { clearTimeout(_horasTimer); autoguardarHoras(); });
+    // <--- hecho por claude code (11-dic-2026): al salir de la celda solo se guarda si había un guardado pendiente (antes cada edición se guardaba dos veces)
+    el.addEventListener('change', function () { if (_horasTimer) { clearTimeout(_horasTimer); _horasTimer = null; autoguardarHoras(); } });
   });
 });

@@ -886,6 +886,15 @@ def _dec(v):
         return None
 
 
+# <--- hecho por claude code (11-dic-2026): compara a 2 decimales (float del navegador vs Decimal de la BD) para no guardar filas sin cambios
+def _mismo_valor(a, b):
+    if a is None or b is None:
+        return a is None and b is None
+    from decimal import Decimal
+    q = Decimal('0.01')
+    return Decimal(str(a)).quantize(q) == Decimal(str(b)).quantize(q)
+
+
 def _cursos_jornadas(cn):
     """CursoNota que comparten módulos: ambas jornadas si el curso es dividido; si no, solo cn."""
     if cn.curso in SPLIT_CURSOS:
@@ -971,9 +980,18 @@ def notas_guardar(request):
         if all(v is None for v in vals.values()):
             NotaIntento.objects.filter(modulo_id=mid, persona_id=pid).delete()
             continue
-        obj, _ = NotaIntento.objects.get_or_create(modulo_id=mid, persona_id=pid)
-        obj.nombre = (row.get('nombre') or obj.nombre)[:200]
-        obj.identidad = (row.get('identidad') or obj.identidad)[:40]
+        # <--- hecho por claude code (11-dic-2026): el navegador manda TODA la grilla; solo se guarda la fila que cambió (cada save deja una copia en el historial)
+        obj = NotaIntento.objects.filter(modulo_id=mid, persona_id=pid).first()
+        nuevo = obj is None
+        if nuevo:
+            obj = NotaIntento(modulo_id=mid, persona_id=pid)
+        nombre = (row.get('nombre') or obj.nombre)[:200]
+        identidad = (row.get('identidad') or obj.identidad)[:40]
+        if (not nuevo and nombre == obj.nombre and identidad == obj.identidad
+                and all(_mismo_valor(getattr(obj, k), v) for k, v in vals.items())):
+            continue
+        obj.nombre = nombre
+        obj.identidad = identidad
         for k, v in vals.items():
             setattr(obj, k, v)
         obj.save()
@@ -990,15 +1008,22 @@ def horas_guardar(request):
     # <--- hecho por claude code (seguridad 05-nov-2026): un instructor solo escribe horas de SUS cursos (antes cualquier curso_pk)
     if not _curso_permitido(request.user, cn.curso):
         return _json_403()
+    # <--- hecho por claude code (11-dic-2026): solo se guardan las celdas que cambiaron (antes cada autoguardado reescribía la grilla entera y llenaba el historial)
     if _es_director(request.user):
+        metas = {m.mes: m.horas for m in HorasMetaMes.objects.filter(curso=cn)}
         for mes, val in (d.get('meta') or {}).items():
             try:
                 mes = int(mes)
             except (TypeError, ValueError):
                 continue
             if mes in MESES_FORMACION:
+                horas = _dec(val) or 0
+                if mes in metas and _mismo_valor(metas[mes], horas):
+                    continue
                 HorasMetaMes.objects.update_or_create(
-                    curso=cn, mes=mes, defaults={'horas': _dec(val) or 0})
+                    curso=cn, mes=mes, defaults={'horas': horas})
+    actuales = {(h.persona_id, h.mes): h.horas
+                for h in HorasParticipanteMes.objects.filter(curso=cn)}
     for row in d.get('part', []):
         pid = _pk_int(row.get('persona')); mes = row.get('mes')   # <--- hecho por claude code (seguridad 05-nov-2026)
         try:
@@ -1007,8 +1032,11 @@ def horas_guardar(request):
             continue
         if not pid or mes not in MESES_FORMACION:
             continue
+        horas = _dec(row.get('horas')) or 0
+        if (pid, mes) in actuales and _mismo_valor(actuales[(pid, mes)], horas):
+            continue
         HorasParticipanteMes.objects.update_or_create(
-            curso=cn, persona_id=pid, mes=mes, defaults={'horas': _dec(row.get('horas')) or 0})
+            curso=cn, persona_id=pid, mes=mes, defaults={'horas': horas})
     return JsonResponse({'ok': True})
 
 
