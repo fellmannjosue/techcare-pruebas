@@ -6,7 +6,7 @@ from django.contrib.auth.models import Permission, User
 from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import RequestFactory, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from core.tests_seguridad import HOST
 
@@ -127,3 +127,17 @@ class Reenvio2FATests(TestCase):
         v.refresh_from_db()
         self.assertEqual(v.intentos, 3)
         self.assertEqual(len(mail.outbox), 2)
+
+
+class TextoCsvTests(SimpleTestCase):
+    # <--- hecho por claude code (11-dic-2026): CSV de la lista blanca sin inyección de fórmulas
+    def test_texto_csv(self):
+        from core.excel_seguro import texto_csv
+        self.assertEqual(texto_csv('=HYPERLINK("http://x")'), '\'=HYPERLINK("http://x")')
+        for v in ('+1', '-1', '@a', '\tx', '\rx'):
+            self.assertEqual(texto_csv(v), "'" + v)
+        self.assertEqual(texto_csv('Ana López'), 'Ana López')
+        self.assertEqual(texto_csv('ana@ana-hn.org'), 'ana@ana-hn.org')
+        self.assertEqual(texto_csv(''), '')
+        self.assertIsNone(texto_csv(None))
+        self.assertEqual(texto_csv(5), 5)

@@ -625,11 +625,12 @@ def seguridad_correos_export(request, fmt):
 
     if fmt == 'csv':
         import csv, io
+        from core.excel_seguro import texto_csv
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(['correo', 'nombre', 'activo'])
         for f in filas:
-            w.writerow([f['correo'], f['nombre'], '1' if f['activo'] else '0'])
+            w.writerow([texto_csv(f['correo']), texto_csv(f['nombre']), '1' if f['activo'] else '0'])   # <--- hecho por claude code (11-dic-2026): sin inyección de fórmulas en el CSV
         # BOM para que Excel abra bien los acentos
         resp = HttpResponse('\ufeff' + buf.getvalue(), content_type='text/csv; charset=utf-8')
         resp['Content-Disposition'] = 'attachment; filename="correos_permitidos.csv"'

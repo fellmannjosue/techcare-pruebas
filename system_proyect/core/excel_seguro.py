@@ -11,3 +11,14 @@ def neutralizar_formulas(obj):
                 if c.data_type == 'f' or isinstance(c.value, str):
                     c.data_type = 's'
     return obj
+
+
+# <--- hecho por claude code (11-dic-2026): en un CSV no hay tipo de celda: Excel ejecuta lo que empieza con = + - @ (o tab/CR), por eso va con apóstrofo
+_CSV_PELIGROSOS = ('=', '+', '-', '@', '\t', '\r')
+
+
+def texto_csv(v):
+    """Devuelve el valor listo para un CSV: los textos que Excel tomaría como fórmula llevan un apóstrofo delante."""
+    if isinstance(v, str) and v.startswith(_CSV_PELIGROSOS):
+        return "'" + v
+    return v
