@@ -1,6 +1,6 @@
 # TechCare Pruebas — App de escritorio (Windows)
 
-Envoltorio **Electron** que abre TechCare de **pruebas** (`http://192.168.10.6:451/`) en una
+Envoltorio **Electron** que abre TechCare de **pruebas** (`http://192.168.10.6:455/`) en una
 ventana nativa. No es PWA, no toca la base de datos ni usa API: solo muestra el sitio, igual
 que el navegador. Funciona en PCs **dentro de la red de ANA**.
 

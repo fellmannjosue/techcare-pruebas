@@ -21,7 +21,7 @@ const crypto = require('crypto');
 const { autoUpdater } = require('electron-updater');
 
 // URL de TechCare PRUEBAS (cámbiala aquí si el servidor cambia de IP/puerto).
-const APP_URL = 'http://192.168.10.6:451/';
+const APP_URL = 'http://192.168.10.6:455/';
 // Alto (px) de la barra superior nativa. Debe coincidir con --barra-h de shell.html.
 const TOPBAR = 46;
 
