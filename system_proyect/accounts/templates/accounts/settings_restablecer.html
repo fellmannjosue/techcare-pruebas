@@ -1,0 +1,106 @@
+{% extends 'accounts/settings_base.html' %}{# <--- hecho por claude code (15-dic-2026): restablecimiento masivo de contraseñas por enlace #}
+{% load static %}
+{% block title %}Restablecer contraseñas{% endblock %}
+{% block page_pretitle %}Seguridad{% endblock %}
+{% block page_title %}<i class="ti ti-key me-2 text-purple"></i>Restablecer contraseñas{% endblock %}
+
+{% block settings_content %}
+<div class="alert alert-info">
+  Cada usuario recibe un <b>enlace de un solo uso</b> (válido {{ dias }} días) para crear su propia contraseña. El correo nunca lleva una contraseña.
+  Al lanzar el lote, la contraseña actual de cada usuario elegido se invalida y se cierran sus sesiones: no podrá entrar hasta usar su enlace.
+  Solo se incluyen usuarios activos con correo <code>{{ dominio }}</code>.
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">1. Elegir usuarios</h3></div>
+  <div class="card-body">
+    <form method="get" id="rs-form">
+      <input type="hidden" name="previa" value="1">
+      <div class="mb-3">
+        <label class="form-check form-check-inline"><input class="form-check-input rs-alcance" type="radio" name="alcance" value="todos" {% if alcance == 'todos' %}checked{% endif %}><span class="form-check-label">Todos</span></label>
+        <label class="form-check form-check-inline"><input class="form-check-input rs-alcance" type="radio" name="alcance" value="area" {% if alcance == 'area' %}checked{% endif %}><span class="form-check-label">Por área</span></label>
+        <label class="form-check form-check-inline"><input class="form-check-input rs-alcance" type="radio" name="alcance" value="grupo" {% if alcance == 'grupo' %}checked{% endif %}><span class="form-check-label">Por grupo</span></label>
+        <label class="form-check form-check-inline"><input class="form-check-input rs-alcance" type="radio" name="alcance" value="manual" {% if alcance == 'manual' %}checked{% endif %}><span class="form-check-label">Manual</span></label>
+      </div>
+      <div class="rs-panel mb-3" data-alcance="area" hidden>
+        {% for k, n in areas_opciones %}
+        <label class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="areas" value="{{ k }}" {% if k in sel_areas %}checked{% endif %}><span class="form-check-label">{{ n }}</span></label>
+        {% endfor %}
+      </div>
+      <div class="rs-panel mb-3" data-alcance="grupo" hidden>
+        <select name="grupos" class="form-select" multiple size="8">
+          {% for g in grupos_opciones %}<option value="{{ g }}" {% if g in sel_grupos %}selected{% endif %}>{{ g }}</option>{% endfor %}
+        </select>
+        <div class="form-hint">Ctrl/Cmd + clic para elegir varios.</div>
+      </div>
+      <div class="rs-panel mb-3" data-alcance="manual" hidden>
+        <select name="ids" class="form-select" multiple size="10">
+          {% for u in usuarios_opciones %}<option value="{{ u.pk }}" {% if u.pk in sel_ids %}selected{% endif %}>{{ u.username }} — {{ u.get_full_name }} ({{ u.email }})</option>{% endfor %}
+        </select>
+      </div>
+      <label class="form-check mb-3"><input class="form-check-input" type="checkbox" name="incluir_super" value="1" {% if incluir_super %}checked{% endif %}><span class="form-check-label">Incluir superusuarios (por defecto quedan fuera; tu cuenta nunca se toca)</span></label>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-eye me-1"></i>Vista previa</button>
+    </form>
+  </div>
+</div>
+
+{% if previa %}
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">2. Vista previa</h3></div>
+  <div class="card-body">
+    <div class="row g-3 mb-3 text-center">
+      <div class="col-6 col-md-3"><div class="h1 mb-0 text-green">{{ previa.enviar|length }}</div><div class="text-muted small">Recibirán el enlace</div></div>
+      <div class="col-6 col-md-3"><div class="h1 mb-0 text-orange">{{ previa.compartidas|length }}</div><div class="text-muted small">Cuentas compartidas (revisar a mano)</div></div>
+      <div class="col-6 col-md-3"><div class="h1 mb-0 text-red">{{ previa.sin_envio|length }}</div><div class="text-muted small">Sin correo institucional</div></div>
+      <div class="col-6 col-md-3"><div class="h1 mb-0 text-muted">{{ previa.excluidos_super }}</div><div class="text-muted small">Superusuarios excluidos</div></div>
+    </div>
+    {% if previa.enviar %}
+    <details class="mb-3"><summary>Ver a quién se enviará ({{ previa.enviar|length }})</summary>
+      <div class="table-responsive"><table class="table table-sm"><tbody>
+        {% for u in previa.enviar %}<tr><td>{{ u.username }}</td><td>{{ u.get_full_name }}</td><td class="text-muted">{{ u.email }}</td></tr>{% endfor %}
+      </tbody></table></div>
+    </details>
+    {% endif %}
+    {% if previa.compartidas %}
+    <details class="mb-3"><summary>Cuentas compartidas, no se envían ({{ previa.compartidas|length }})</summary>
+      <ul class="mb-0">{% for u in previa.compartidas %}<li>{{ u.username }} — {{ u.email }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% if previa.sin_envio or previa.compartidas %}
+    <a class="btn btn-outline-secondary btn-sm mb-3" href="{% url 'settings_restablecer_sin_envio' %}?{{ query_export }}"><i class="ti ti-file-spreadsheet me-1"></i>Descargar lista «sin envío» (Excel)</a>
+    {% endif %}
+    {% if previa.enviar %}
+    <form method="post" id="rs-lanzar" class="border-top pt-3">
+      {% csrf_token %}
+      {% for k, v in ocultos %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+      <div class="alert alert-warning">Se invalidará la contraseña de <b>{{ previa.enviar|length }}</b> usuarios y se cerrarán sus sesiones. Esta acción no se puede deshacer, pero nada se borra.</div>
+      <label class="form-label">Para confirmar escribe <b>{{ confirmacion }}</b></label>
+      <div class="input-group" style="max-width:420px">
+        <input type="text" name="confirmar" id="rs-confirmar" class="form-control" autocomplete="off" data-esperado="{{ confirmacion }}">
+        <button type="submit" id="rs-btn-lanzar" class="btn btn-danger" disabled><i class="ti ti-send me-1"></i>Lanzar y poner en cola</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Lotes anteriores</h3></div>
+  <div class="table-responsive">
+    <table class="table card-table table-vcenter">
+      <thead><tr><th>#</th><th>Fecha</th><th>Lanzó</th><th>Alcance</th><th class="text-center">Total</th><th class="text-center">Completados</th><th></th></tr></thead>
+      <tbody>
+      {% for l in lotes %}{% with c=l.conteos %}
+        <tr><td>{{ l.pk }}</td><td>{{ l.creado_en|date:"d/m/Y H:i" }}</td><td>{{ l.creado_por_nombre }}</td><td class="text-muted">{{ l.alcance }}</td>
+            <td class="text-center">{{ c.total }}</td><td class="text-center">{{ c.completado }}</td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{% url 'settings_restablecer_lote' l.pk %}">Seguimiento</a></td></tr>
+      {% endwith %}{% empty %}
+        <tr><td colspan="7" class="text-center text-muted py-4">Todavía no hay lotes.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<script src="{% static 'accounts/js/restablecer.js' %}?v=1"></script>
+{% endblock %}

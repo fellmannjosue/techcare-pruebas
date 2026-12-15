@@ -264,3 +264,56 @@ class BitacoraEntorno(models.Model):
 
     def __str__(self):
         return f'{self.fecha:%Y-%m-%d %H:%M} {self.usuario} {self.accion} {self.variable}'
+
+
+# <--- hecho por claude code (15-dic-2026): restablecimiento masivo de contraseñas por enlace (Configuración → Seguridad). Nunca se guarda ni se envía una contraseña.
+class LoteRestablecimiento(models.Model):
+    """Una corrida de restablecimiento masivo: quién la lanzó, con qué alcance y cuántos usuarios entraron."""
+    creado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='lotes_restablecimiento')
+    creado_por_nombre = models.CharField(max_length=150, blank=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+    alcance = models.CharField('Alcance', max_length=250, blank=True)
+    incluye_superusuarios = models.BooleanField(default=False)
+    base_url = models.CharField(max_length=200, blank=True)   # https://host:puerto con el que se arma el enlace del correo
+
+    class Meta:
+        db_table = 'accounts_lote_restablecimiento'
+        ordering = ['-creado_en']
+        verbose_name = 'Lote de restablecimiento de contraseñas'
+        verbose_name_plural = 'Lotes de restablecimiento de contraseñas'
+
+    def __str__(self):
+        return f'Lote {self.pk} ({self.creado_en:%d/%m/%Y %H:%M})'
+
+    def conteos(self):
+        from django.db.models import Count
+        d = {e: 0 for e, _ in RestablecimientoUsuario.ESTADOS}
+        for r in self.items.values('estado').annotate(n=Count('id')):
+            d[r['estado']] = r['n']
+        d['total'] = sum(d.values())
+        return d
+
+
+class RestablecimientoUsuario(models.Model):
+    """Un usuario dentro de un lote. Se guarda su usuario/correo como texto para conservar el registro aunque la cuenta cambie."""
+    ESTADOS = [('pendiente', 'Pendiente'), ('enviado', 'Enviado'), ('error', 'Error'), ('completado', 'Completado')]
+    lote = models.ForeignKey(LoteRestablecimiento, on_delete=models.CASCADE, related_name='items')
+    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='restablecimientos')
+    username = models.CharField(max_length=150)
+    correo = models.CharField(max_length=254)
+    nombre = models.CharField(max_length=200, blank=True)
+    estado = models.CharField(max_length=12, choices=ESTADOS, default='pendiente')
+    creado_en = models.DateTimeField(auto_now_add=True)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    completado_en = models.DateTimeField(null=True, blank=True)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        db_table = 'accounts_restablecimiento_usuario'
+        ordering = ['lote_id', 'username']
+        verbose_name = 'Restablecimiento de contraseña (usuario)'
+        verbose_name_plural = 'Restablecimientos de contraseña (usuarios)'
+
+    def __str__(self):
+        return f'{self.username} · {self.estado}'

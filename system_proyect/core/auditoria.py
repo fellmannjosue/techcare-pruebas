@@ -38,6 +38,7 @@ PROHIBIDAS = (
     '/accounts/iniciar-como/',
     '/accounts/settings/auditoria-rol/',
     '/accounts/settings/limpieza/',
+    '/accounts/settings/restablecer/',   # restablecimiento masivo de contraseñas (15-dic-2026)
     # Directorio de teléfonos de los encargados (pedido del usuario, 10-nov-2026): el auditor no lo ve
     '/enfermeria/directorio/',
     '/conducta/directorio/',

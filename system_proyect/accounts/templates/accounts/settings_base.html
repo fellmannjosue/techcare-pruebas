@@ -42,12 +42,13 @@
       </details>
       {% if can_manage_users or request.user.is_superuser %}
       <details class="cfg-acc" style="--c:#0ca678">
-        <summary><span class="cfg-gi"><i class="ti ti-users"></i></span>Usuarios y acceso<span class="cfg-n">{% if request.user.is_superuser %}4{% else %}2{% endif %}</span><i class="ti ti-chevron-down cfg-car"></i></summary>
+        <summary><span class="cfg-gi"><i class="ti ti-users"></i></span>Usuarios y acceso<span class="cfg-n">{% if request.user.is_superuser %}5{% else %}2{% endif %}</span><i class="ti ti-chevron-down cfg-car"></i></summary>
         <div class="cfg-in">
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_usuarios' or active_tab == 'usuarios' %} active{% endif %}" href="{% url 'settings_usuarios' %}" style="--c:#0ca678"><i class="ti ti-users"></i>Usuarios</a>
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_grupos' or active_tab == 'grupos' %} active{% endif %}" href="{% url 'settings_grupos' %}" style="--c:#0ca678"><i class="ti ti-users-group"></i>Grupos</a>
           {% if request.user.is_superuser %}
           <a class="cfg-link{% if request.resolver_match.url_name == 'panel_seguridad' %} active{% endif %}" href="{% url 'panel_seguridad' %}" style="--c:#0ca678"><i class="ti ti-shield-lock"></i>Seguridad</a>
+          <a class="cfg-link{% if request.resolver_match.url_name == 'settings_restablecer' or request.resolver_match.url_name == 'settings_restablecer_lote' %} active{% endif %}" href="{% url 'settings_restablecer' %}" style="--c:#0ca678"><i class="ti ti-key"></i>Restablecer contraseñas</a>
           <a class="cfg-link{% if request.resolver_match.url_name == 'settings_desbloqueos' %} active{% endif %}" href="{% url 'settings_desbloqueos' %}" style="--c:#0ca678"><i class="ti ti-lock-open"></i>Desbloqueo de accesos</a>
           {% endif %}
         </div>

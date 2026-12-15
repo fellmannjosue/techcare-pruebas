@@ -2,7 +2,8 @@ from django.urls import path
 from . import views, suplantar, views_entorno
 from . import views_documentacion   # <--- hecho por claude code (09-nov-2026): Configuración → Documentación
 from . import views_auditoria_rol   # <--- hecho por claude code (10-nov-2026): Configuración → Rol Auditoría
-from . import recuperacion   # <--- hecho por claude code (09-nov-2026): recuperación de contraseña con límite y bitácora
+from . import views_restablecer   # <--- hecho por claude code (15-dic-2026): restablecimiento masivo por enlace
+from . import recuperacion  # <--- hecho por claude code (09-nov-2026): recuperación de contraseña con límite y bitácora
 from django.contrib.auth import views as auth_views
 
 urlpatterns = [
@@ -77,7 +78,11 @@ urlpatterns = [
     path('settings/conducta/roles/',                            views.settings_roles,                    name='settings_roles'),
     # <--- hecho por claude code (09-nov-2026): programas por aplicación (Web / .exe / APK)
     path('settings/canales/',          views.settings_canales,        name='settings_canales'),
-    path('settings/auditoria-rol/', views_auditoria_rol.settings_auditoria_rol, name='settings_auditoria_rol'),   # <--- hecho por claude code (10-nov-2026)
+    path('settings/restablecer/', views_restablecer.settings_restablecer, name='settings_restablecer'),   # <--- hecho por claude code (15-dic-2026)
+    path('settings/restablecer/lote/<int:pk>/', views_restablecer.settings_restablecer_lote, name='settings_restablecer_lote'),
+    path('settings/restablecer/sin-envio.xlsx', views_restablecer.settings_restablecer_sin_envio, name='settings_restablecer_sin_envio'),
+    path('restablecer/<uidb64>/<token>/', views_restablecer.RestablecerConfirmView.as_view(), name='restablecer_confirm'),
+    path('settings/auditoria-rol/',views_auditoria_rol.settings_auditoria_rol, name='settings_auditoria_rol'),   # <--- hecho por claude code (10-nov-2026)
     path('settings/documentacion/',    views_documentacion.settings_documentacion, name='settings_documentacion'),   # <--- hecho por claude code (09-nov-2026)
     path('settings/documentacion/pdf/', views_documentacion.settings_documentacion_pdf, name='settings_documentacion_pdf'),   # <--- hecho por claude code (10-nov-2026)
     path('settings/canales/toggle/',   views.settings_canales_toggle, name='settings_canales_toggle'),

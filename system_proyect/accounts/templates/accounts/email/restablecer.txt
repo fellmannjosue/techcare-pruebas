@@ -1,0 +1,10 @@
+Hola {{ nombre }},
+
+Para reforzar la seguridad de TechCare, tu contraseña anterior ya no es válida. Crea una nueva con este enlace personal:
+
+{{ enlace }}
+
+El enlace sirve una sola vez y caduca en {{ dias }} días. Este correo no contiene ninguna contraseña.
+Si no esperabas este mensaje, avisa a Soporte con un ticket. Soporte nunca te pedirá tu contraseña.
+
+© Soporte Técnico – Asociación Nuevo Amanecer
