@@ -55,7 +55,27 @@ MODULOS = [
      'borrar': ['salidas_bano.SalidaBano', 'salidas_bano.NotificacionSalida'],
      'conservar': ['salidas_bano.PeriodoEscolar', 'salidas_bano.MaestroClase']},
 ]
+# <--- hecho por claude code (16-dic-2026): módulos SOLO RESPALDO (Inventario y Servicio técnico). Se exportan y se restauran,
+# pero NUNCA se limpian: borrar=[] y todo va en «conservar». `servicio` (viejo) sigue en RETIRADOS: no reutilizar esa clave.
+# Dependencias que NO se respaldan aquí: datashow (FK a inventario.DataShow) y red (sync con inventario).
+def _todos_los_modelos(app):
+    return sorted(m._meta.label for m in apps.get_app_config(app).get_models())
+
+
+MODULOS_SOLO_RESPALDO = [
+    {'clave': 'inventario', 'titulo': 'Inventario (solo respaldo)', 'icono': 'ti-device-desktop', 'color': '#0ca678', 'opcional': True,
+     'solo_respaldo': True, 'borrar': [], 'conservar': _todos_los_modelos('inventario'),
+     'nota': 'Computadoras, monitores, televisores, impresoras, routers, DataShow, inventario general y todos sus catálogos, con historial y fotos. Nunca se limpia.'},
+    {'clave': 'servicio_tecnico', 'titulo': 'Servicio técnico · fichas de mantenimiento (solo respaldo)', 'icono': 'ti-tools', 'color': '#f08c00',
+     'opcional': True, 'solo_respaldo': True, 'borrar': [], 'conservar': _todos_los_modelos('mantenimiento'),
+     'nota': 'Fichas de mantenimiento (control, entrega, recogida, préstamo, reparación…), fotos, PDFs firmados y catálogos, con historial. Nunca se limpia.'},
+]
+MODULOS += MODULOS_SOLO_RESPALDO
 POR_CLAVE = {m['clave']: m for m in MODULOS}
+
+
+def es_solo_respaldo(clave):
+    return bool(POR_CLAVE.get(clave, {}).get('solo_respaldo'))
 # <--- hecho por claude code (23-nov-2026): módulos retirados de la limpieza; sus respaldos se listan, pero ya no pueden borrar
 RETIRADOS = {'servicio': 'Servicio técnico · fichas de mantenimiento (retirado)'}
 
@@ -112,7 +132,8 @@ def resumen():
         hist = sum(h.objects.count() for h in (_historial(_modelo(lb)) for lb in m['borrar']) if h is not None)
         conservar = [{'nombre': _modelo(lb)._meta.verbose_name_plural, 'n': _modelo(lb).objects.count()} for lb in m['conservar']]
         filas.append(dict(m, tablas_borrar=borrar, total_borrar=sum(b['n'] for b in borrar), historial=hist,
-                          tablas_conservar=conservar))
+                          tablas_conservar=conservar, solo_respaldo=bool(m.get('solo_respaldo')),
+                          total_conservar=sum(c['n'] for c in conservar)))
     return filas
 
 
@@ -145,18 +166,22 @@ def _hay_nuevos(ahora, info):
     return info.get('max_pk') is None or ahora['max_pk'] > info['max_pk']
 
 
-def crear_respaldo(claves, usuario):
-    """Paso 1. Devuelve el nombre del ZIP guardado en DIRECTORIO."""
+def crear_respaldo(claves, usuario, desde_comando=False):
+    """Paso 1. Devuelve el nombre del ZIP guardado en DIRECTORIO.
+    Los módulos solo-respaldo (pesados) únicamente se crean desde `manage.py respaldar_modulos`."""
     claves = [c for c in claves if c in POR_CLAVE]
     if not claves:
         raise ValueError('Elige al menos un módulo.')
+    pesados = [c for c in claves if es_solo_respaldo(c)]
+    if pesados and not desde_comando:
+        raise ValueError('Inventario y Servicio técnico se respaldan por comando: manage.py respaldar_modulos ' + ' '.join(pesados))
     os.makedirs(DIRECTORIO, exist_ok=True)
     ahora = datetime.now()
     nombre = ahora.strftime('respaldo_%Y%m%d_%H%M%S.zip')
     ruta = os.path.join(DIRECTORIO, nombre)
     tmp = ruta + '.parcial'
     manifiesto = {'fecha': ahora.isoformat(timespec='seconds'), 'usuario': usuario.get_username(),
-                  'modulos': claves, 'tablas': {}, 'borrar': [], 'archivos': 0, 'archivos_faltantes': 0}
+                  'modulos': claves, 'solo_respaldo': [c for c in claves if es_solo_respaldo(c)], 'tablas': {}, 'borrar': [], 'archivos': 0, 'archivos_faltantes': 0}
     media = set()
     try:
         with zipfile.ZipFile(tmp, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=True) as z:
@@ -218,11 +243,11 @@ def listar_respaldos():
         ruta = os.path.join(DIRECTORIO, n)
         fecha = datetime.fromisoformat(man['fecha']) if man.get('fecha') else None
         out.append({'nombre': n, 'mb': round(os.path.getsize(ruta) / 1048576, 1), 'fecha': fecha,
-                    'usuario': man.get('usuario', ''), 'limpiado': man.get('limpiado'),
+                    'usuario': man.get('usuario', ''), 'limpiado': man.get('limpiado'), 'solo_respaldo': bool(man.get('solo_respaldo')),
                     'subido': man.get('subido'), 'restaurado': (man.get('restaurado') or [None])[-1],   # <--- hecho por claude code (07-dic-2026)
                     'modulos': [POR_CLAVE[c]['titulo'] if c in POR_CLAVE else RETIRADOS.get(c, c) for c in man.get('modulos', [])],
                     'vigente': bool(fecha and datetime.now() - fecha <= timedelta(hours=RESPALDO_HORAS) and not man.get('limpiado')
-                                    and not man.get('subido')
+                                    and not man.get('subido') and not man.get('solo_respaldo')
                                     and all(c in POR_CLAVE for c in man.get('modulos', [])))})
     return out
 
@@ -254,6 +279,11 @@ def limpiar(nombre):
     man = leer_manifiesto(nombre)
     if not man:
         raise Rechazo('No se encontró el respaldo.')
+    # <--- hecho por claude code (16-dic-2026): Inventario y Servicio técnico NUNCA se limpian, ni en un respaldo mixto
+    if man.get('solo_respaldo') or any(es_solo_respaldo(c) for c in man.get('modulos', [])):
+        raise Rechazo('Este respaldo incluye Inventario o Servicio técnico, que son solo respaldo: no se pueden limpiar. No se borró nada.')
+    if not man.get('borrar'):
+        raise Rechazo('Este respaldo no tiene nada que limpiar.')
     if man.get('limpiado'):
         raise Rechazo('Ese respaldo ya se usó para limpiar. Guarda un JSON general nuevo.')
     if man.get('subido'):   # <--- hecho por claude code (07-dic-2026): un ZIP subido solo sirve para restaurar
@@ -386,6 +416,36 @@ def _orden(labels):
     return base + hist
 
 
+def _conflictos_unicos(model, objs, existen):
+    """<--- hecho por claude code (16-dic-2026): registros del ZIP con pk faltante cuyo valor de un campo único natural
+    (asset_id, record_id, codigo, token_firma…) ya lo tiene OTRO registro: la restauración fallaría. Se avisa antes."""
+    if model.__name__.startswith('Historical'):
+        return []
+    nuevos = [o for o in objs if str(o.get('pk')) not in existen]
+    out = []
+    for f in model._meta.concrete_fields:
+        if not f.unique or f.primary_key or not nuevos:
+            continue
+        vals = {}
+        for o in nuevos:
+            v = (o.get('fields') or {}).get(f.name)
+            if v not in (None, ''):
+                try:
+                    vals[str(f.to_python(v))] = str(o.get('pk'))
+                except Exception:
+                    continue
+        choques = []
+        claves = list(vals)
+        for i in range(0, len(claves), 500):
+            qs = model._default_manager.filter(**{f.name + '__in': claves[i:i + 500]})
+            for pk, val in qs.values_list('pk', f.name):
+                if vals.get(str(val)) is not None and vals[str(val)] != str(pk):
+                    choques.append(str(val))
+        if choques:
+            out.append({'campo': f.name, 'n': len(choques), 'ejemplos': choques[:5]})
+    return out
+
+
 def analizar(ruta):
     """Qué haría la restauración, sin tocar nada: por tabla, cuántos registros trae, cuántos ya existen y cuántos se agregan."""
     z, man, datos = _abrir_zip(ruta)
@@ -397,7 +457,8 @@ def analizar(ruta):
             pks = [str(o.get('pk')) for o in objs]
             existen = _pks_existentes(model, pks)
             tablas.append({'label': lb, 'nombre': str(model._meta.verbose_name_plural), 'respaldo': len(pks),
-                           'existen': len(existen), 'agregar': len(pks) - len(existen)})
+                           'existen': len(existen), 'agregar': len(pks) - len(existen),
+                           'conflictos': _conflictos_unicos(model, objs, existen)})
         arch = [i for i in z.infolist() if i.filename.startswith('media/') and not i.is_dir()]
         a_copiar = existentes = invalidos = 0
         for i in arch:
@@ -409,6 +470,7 @@ def analizar(ruta):
             else:
                 a_copiar += 1
     return {'fecha': man.get('fecha'), 'usuario': man.get('usuario', ''), 'tablas': tablas,
+            'conflictos': [dict(c, tabla=t['nombre']) for t in tablas for c in t['conflictos']],
             'agregar': sum(t['agregar'] for t in tablas), 'existen': sum(t['existen'] for t in tablas),
             'archivos': {'copiar': a_copiar, 'existen': existentes, 'invalidos': invalidos},
             'modulos': [POR_CLAVE[c]['titulo'] if c in POR_CLAVE else RETIRADOS.get(c, c) for c in man.get('modulos', [])]}

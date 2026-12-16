@@ -13,6 +13,7 @@ from django.urls import reverse
 from inventario.models import Computadora, Monitor, Televisor, Impresora, Router, DataShow, ItemGeneral
 from inventario.permisos import puede_inventario   # <--- hecho por claude code (seguridad 05-nov-2026): mismo criterio que las vistas de Inventario
 from mantenimiento.models import MaintenanceRecord
+from mantenimiento import anio as anio_lib   # <--- hecho por claude code (16-dic-2026): selector de año
 
 
 def _puede_inventario(u):
@@ -31,7 +32,12 @@ def hub(request):
     if not (ver_inv or ver_mant):
         raise PermissionDenied('No tienes acceso a Control y Servicio Técnico.')
     hoy = datetime.date.today()
-    inicio_mes = hoy.replace(day=1)
+    # <--- hecho por claude code (16-dic-2026): selector de año; las fichas se cuentan por su fecha (regla en mantenimiento/anio.py)
+    anio_ctx = anio_lib.contexto(request)
+    anio = anio_ctx['anio']
+    qa = anio_ctx['anio_qs']   # '' (año actual) o '?anio=AAAA' para encadenar a las páginas de fichas
+    fichas_anio = anio_lib.filtrar(MaintenanceRecord.objects.all(), anio)
+    mes_ini = datetime.date(anio, hoy.month, 1)   # «este mes» = el mismo mes, del año elegido
 
     # ── Inventario ──
     inventario = []
@@ -52,7 +58,7 @@ def hub(request):
     fichas_control = []   # <--- hecho por claude code (22-oct-2026): familia del Control en grupo aparte
     por_tipo = {}
     if ver_mant:
-        por_tipo = dict(MaintenanceRecord.objects.values_list('tipo_equipo').annotate(n=Count('id')).values_list('tipo_equipo', 'n'))
+        por_tipo = dict(fichas_anio.values_list('tipo_equipo').annotate(n=Count('id')).values_list('tipo_equipo', 'n'))
         fichas = [
             {'t': 'Computadoras',       's': 'Fichas de reparación',       'i': 'ti-device-desktop', 'c': '#206bc4', 'n': por_tipo.get('computadora', 0),   'url': reverse('mantenimiento:fichas', args=['computadoras'])},
             {'t': 'Impresoras',         's': 'Tinta y sistema',            'i': 'ti-printer',        'c': '#f76707', 'n': por_tipo.get('impresora', 0),     'url': reverse('mantenimiento:fichas', args=['impresoras'])},
@@ -71,8 +77,13 @@ def hub(request):
             {'t': 'Reparaciones',       's': 'Reparación · 3 firmas',     'i': 'ti-tools', 'c': '#e8590c', 'n': por_tipo.get('reparacion', 0),    'url': reverse('mantenimiento:fichas', args=['reparaciones'])},
         ]
     total_fichas = sum(por_tipo.values())
-    fichas_mes = MaintenanceRecord.objects.filter(date__gte=inicio_mes).count() if ver_mant else 0
-    pendientes = MaintenanceRecord.objects.exclude(status='Completado').count() if ver_mant else 0
+    fichas_mes = (MaintenanceRecord.objects.filter(date__gte=mes_ini, date__lt=(mes_ini.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)).count()
+                  if ver_mant else 0)
+    # los pendientes vivos de años anteriores NO desaparecen al cambiar de año
+    pendientes = anio_lib.pendientes_vivos(MaintenanceRecord.objects.all(), anio).count() if ver_mant else 0
+    if fichas:   # los enlaces de las tarjetas conservan el año elegido
+        for x in fichas + fichas_control:
+            x['url'] += qa
 
     # ── Launcher "＋ Registrar" (modal con sub-modales) ─── <--- hecho por claude code (22-oct-2026)
     # Cada botón lleva a la pantalla de alta que YA existe y la auto-abre (router, no duplica formularios).
@@ -110,31 +121,35 @@ def hub(request):
         for imp in tinta_baja[:5]:
             alertas.append({'nivel': 'warning', 'i': 'ti-droplet-half-2', 't': f'Impresora {imp.asset_id} · {imp.nombre}', 's': f'Nivel de tinta: {imp.nivel_tinta}', 'url': reverse('inventario:inventario_impresoras')})
     if ver_mant:
-        malos = (MaintenanceRecord.objects.filter(tipo_equipo='control', estado_equipo__in=['malo', 'fuera'])
+        malos = (fichas_anio.filter(tipo_equipo='control', estado_equipo__in=['malo', 'fuera'])
                  .select_related('computadora').order_by('-date')[:5])
         for r in malos:
             alertas.append({'nivel': 'danger', 'i': 'ti-alert-triangle', 't': f'{r.computadora.asset_id if r.computadora else r.model} · {r.teacher_name or "—"}',
-                            's': f'Control {r.record_id}: {r.get_estado_equipo_display()}', 'url': reverse('mantenimiento:fichas', args=['control'])})
+                            's': f'Control {r.record_id}: {r.get_estado_equipo_display()}', 'url': reverse('mantenimiento:fichas', args=['control']) + qa})
         if ver_inv:
+            # decisión del usuario (16-dic-2026): cuenta el último control de CUALQUIER año (sin filtro de año)
             con_control = set(MaintenanceRecord.objects.filter(tipo_equipo='control', computadora__isnull=False).values_list('computadora_id', flat=True))
             sin_control = Computadora.objects.exclude(asset_id__icontains='LAB').exclude(pk__in=con_control).count()
             if sin_control:
                 alertas.append({'nivel': 'info', 'i': 'ti-clipboard-x', 't': f'{sin_control} computadoras sin Control de equipo',
-                                's': 'Equipos de general que aún no tienen evaluación registrada', 'url': reverse('mantenimiento:fichas', args=['control'])})
-        pend = MaintenanceRecord.objects.exclude(status='Completado').count()
+                                's': 'Equipos de general que aún no tienen evaluación registrada', 'url': reverse('mantenimiento:fichas', args=['control']) + qa})
+        pend = pendientes   # pendientes vivos: incluyen los de años anteriores
         if pend:
-            alertas.append({'nivel': 'warning', 'i': 'ti-clock', 't': f'{pend} fichas pendientes o en proceso', 's': 'Mantenimientos sin cerrar', 'url': reverse('mantenimiento:maintenance_dashboard')})
+            previos = anio_lib.pendientes_vivos(MaintenanceRecord.objects.all(), anio).filter(date__lt=anio_lib.rango(anio)[0]).count()
+            alertas.append({'nivel': 'warning', 'i': 'ti-clock', 't': f'{pend} fichas pendientes o en proceso',
+                            's': 'Mantenimientos sin cerrar' + (f' · {previos} de años anteriores' if previos else ''), 'url': reverse('mantenimiento:maintenance_dashboard')})
 
-    recientes = (MaintenanceRecord.objects.select_related('computadora', 'impresora').order_by('-date', '-id')[:8]) if ver_mant else []
+    recientes = (fichas_anio.select_related('computadora', 'impresora').order_by('-date', '-id')[:8]) if ver_mant else []
 
     return render(request, 'servicio_tecnico/hub.html', {
+        **anio_ctx,
         'ver_inv': ver_inv, 'ver_mant': ver_mant,
         'inventario': inventario, 'fichas': fichas, 'fichas_control': fichas_control, 'alertas': alertas, 'recientes': recientes,
         'reg_inv': reg_inv, 'reg_mant': reg_mant, 'reg_control': reg_control,   # <--- hecho por claude code (22-oct-2026): launcher
         'kpis': [
             {'t': 'Equipos en inventario', 'v': total_equipos, 'i': 'ti-package',        'c': '#206bc4'},
             {'t': 'Fichas de mantenimiento', 'v': total_fichas, 'i': 'ti-tool',          'c': '#0ca678'},
-            {'t': 'Fichas este mes',        'v': fichas_mes,   'i': 'ti-calendar-event', 'c': '#f59f00'},
+            {'t': 'Fichas este mes' if anio == anio_ctx['anio_actual'] else f'Fichas en este mes de {anio}', 'v': fichas_mes,  'i': 'ti-calendar-event', 'c': '#f59f00'},
             {'t': 'Pendientes / en proceso', 'v': pendientes,  'i': 'ti-clock',           'c': '#d63939'},
         ],
         'url_inv_dashboard': reverse('inventario:dashboard') if ver_inv else '',

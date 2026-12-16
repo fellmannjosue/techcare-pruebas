@@ -158,3 +158,92 @@ class RestaurarTests(LimpiezaConductaTests):
         from django.core.files.uploadedfile import SimpleUploadedFile
         with self.assertRaises(lm.Rechazo):
             lm.guardar_subido(SimpleUploadedFile('x.zip', b'no es zip'), self.user)
+
+
+class SoloRespaldoTests(TestCase):
+    """<--- hecho por claude code (16-dic-2026): Inventario y Servicio técnico son SOLO RESPALDO (nunca se limpian)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for ctx in (patch.object(lm, 'DIRECTORIO', self.tmp.name), override_settings(MEDIA_ROOT=self.tmp.name)):
+            ctx.__enter__()
+            self.addCleanup(ctx.__exit__, None, None, None)
+        self.user = User.objects.create_user('solo_resp', password='x')
+        from inventario.models import Computadora
+        from mantenimiento.models import TipoFalla
+        self.comp = Computadora.objects.create(**{**LimpiezaConductaTests._minimos(self, Computadora), 'asset_id': 'ANA-T-1'})
+        self.falla = TipoFalla.objects.create(**LimpiezaConductaTests._minimos(self, TipoFalla))
+
+    def test_claves_y_banderas(self):
+        for c in ('inventario', 'servicio_tecnico'):
+            m = lm.POR_CLAVE[c]
+            self.assertTrue(m['solo_respaldo'])
+            self.assertEqual(m['borrar'], [])
+            self.assertTrue(m['conservar'])
+        self.assertNotIn('servicio', lm.POR_CLAVE)
+        self.assertIn('servicio', lm.RETIRADOS)
+        self.assertIn('inventario.ItemGeneral', lm.POR_CLAVE['inventario']['conservar'])
+        self.assertIn('mantenimiento.FotoMantenimiento', lm.POR_CLAVE['servicio_tecnico']['conservar'])
+        self.assertNotIn('datashow.ReservaDataShow', lm.POR_CLAVE['inventario']['conservar'])
+
+    def test_web_no_crea_pero_comando_si_y_se_lee(self):
+        with self.assertRaises(ValueError):
+            lm.crear_respaldo(['inventario'], self.user)
+        nombre = lm.crear_respaldo(['inventario', 'servicio_tecnico'], self.user, desde_comando=True)
+        import zipfile
+        with zipfile.ZipFile(lm.ruta_respaldo(nombre)) as z:
+            nombres = set(z.namelist())
+        for t in ('inventario.Computadora', 'inventario.HistoricalComputadora', 'mantenimiento.TipoFalla',
+                  'mantenimiento.HistoricalMaintenanceRecord', 'mantenimiento.FotoMantenimiento'):
+            self.assertIn(f'datos/{t}.json', nombres)
+        an = lm.analizar(lm.ruta_respaldo(nombre))
+        self.assertEqual(an['agregar'], 0)
+        self.assertEqual(an['conflictos'], [])
+
+    def test_limpiar_se_niega_incluso_manipulado(self):
+        import json
+        import os
+        nombre = lm.crear_respaldo(['inventario'], self.user, desde_comando=True)
+        with self.assertRaises(lm.Rechazo):
+            lm.limpiar(nombre)
+        p = lm.ruta_respaldo(nombre)[:-4] + '.json'   # manifiesto manipulado: sin bandera y con «borrar» de inventario
+        man = lm.leer_manifiesto(nombre)
+        man.pop('solo_respaldo', None)
+        man['borrar'] = ['inventario.Computadora']
+        with open(p, 'w') as f:
+            json.dump(man, f)
+        with self.assertRaises(lm.Rechazo):
+            lm.limpiar(nombre)
+        os.remove(p)
+        mixto = lm.crear_respaldo(['conducta', 'inventario'], self.user, desde_comando=True)
+        with self.assertRaises(lm.Rechazo):
+            lm.limpiar(mixto)
+        from inventario.models import Computadora
+        self.assertTrue(Computadora.objects.filter(pk=self.comp.pk).exists())
+
+    def test_respaldo_viejo_servicio_sigue_rechazado(self):
+        import json
+        import os
+        import zipfile
+        nombre = lm.crear_respaldo(['inventario'], self.user, desde_comando=True)
+        malo = os.path.join(self.tmp.name, 'viejo.zip')
+        with zipfile.ZipFile(lm.ruta_respaldo(nombre)) as src, zipfile.ZipFile(malo, 'w') as dst:
+            for i in src.infolist():
+                if i.filename != 'manifiesto.json':
+                    dst.writestr(i, src.read(i.filename))
+            man = json.loads(src.read('manifiesto.json'))
+            dst.writestr('manifiesto.json', json.dumps(dict(man, modulos=['servicio'])))
+            dst.writestr('datos/otra.Cosa.json', '[]')
+        with self.assertRaises(lm.Rechazo):
+            lm.restaurar(malo)
+
+    def test_aviso_de_campo_unico_que_choca(self):
+        from inventario.models import Computadora
+        nombre = lm.crear_respaldo(['inventario'], self.user, desde_comando=True)
+        Computadora.objects.filter(pk=self.comp.pk).delete()
+        Computadora.objects.create(**{**LimpiezaConductaTests._minimos(self, Computadora), 'asset_id': 'ANA-T-1'})
+        an = lm.analizar(lm.ruta_respaldo(nombre))
+        self.assertTrue(any(c['campo'] == 'asset_id' for c in an['conflictos']))
+        with self.assertRaises(lm.Rechazo):
+            lm.restaurar(lm.ruta_respaldo(nombre))

@@ -17,6 +17,7 @@
     <p class="st-hero__sub">Inventario de activos y fichas de mantenimiento conectados: cada computadora, monitor, televisor o impresora con su historial de control, reparación, entrega y recogida.</p>
   </div>
   <div class="st-hero__links">
+    {% if ver_mant %}{% include 'mantenimiento/_anio_selector.html' %}{% endif %}{# <--- hecho por claude code (16-dic-2026): selector de año #}
     {# <--- hecho por claude code (22-oct-2026): los dos accesos se reemplazan por el botón único "Registrar" #}
     {% if ver_inv or ver_mant %}<button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#modalRegistrar"><i class="ti ti-plus me-1"></i>Registrar</button>{% endif %}
   </div>
@@ -200,4 +201,5 @@
 
 {% block extra_js %}
 <script src="{% static 'servicio_tecnico/js/launcher.js' %}?v=4"></script>
+<script src="{% static 'mantenimiento/js/anio_selector.js' %}?v=1"></script>{# <--- hecho por claude code (16-dic-2026): selector de año #}
 {% endblock %}

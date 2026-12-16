@@ -1,0 +1,8 @@
+{# <--- hecho por claude code (16-dic-2026): selector de año de Servicio técnico (JS en anio_selector.js) #}
+<div class="mant-anio d-flex align-items-center justify-content-end gap-2 mb-3">
+  {% if anio != anio_actual %}<span class="badge bg-yellow-lt text-yellow" title="Estás viendo un año distinto al actual">Viendo {{ anio }}</span>{% endif %}
+  <label for="anio-selector" class="form-label mb-0 small text-muted"><i class="ti ti-calendar me-1"></i>Año</label>
+  <select id="anio-selector" class="form-select form-select-sm w-auto" aria-label="Año de las fichas" data-anio-selector>
+    {% for a in anios %}<option value="{{ a }}"{% if a == anio %} selected{% endif %}>{{ a }}{% if a == anio_actual %} (actual){% endif %}</option>{% endfor %}
+  </select>
+</div>

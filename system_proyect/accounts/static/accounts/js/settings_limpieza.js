@@ -76,6 +76,13 @@
             });
             tb.appendChild(tr);
           });
+          var cf = d.conflictos || [], ul = el('lp-r-conf-lista'); ul.innerHTML = '';
+          cf.forEach(function (c) {
+            var li = document.createElement('li');
+            li.textContent = c.tabla + ' · ' + c.campo + ': ' + c.n + ' (ej. ' + c.ejemplos.join(', ') + ')';
+            ul.appendChild(li);
+          });
+          el('lp-r-conflictos').hidden = !cf.length;
           hayQue = d.agregar > 0 || d.archivos.copiar > 0;
           el('lp-r-nada').hidden = hayQue; el('lp-r-confirmar').hidden = !hayQue;
           el('lp-r-res').hidden = false; syncRes();

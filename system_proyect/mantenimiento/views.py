@@ -24,6 +24,7 @@ from reportlab.lib import colors
 from inventario.models import Computadora, Impresora
 from .models import MaintenanceRecord, MaestroMantenimiento, GradoMantenimiento, FotoMantenimiento, TipoFalla
 from .forms import MaintenanceRecordForm, FirmaMaestroForm
+from . import anio as _anio   # <--- hecho por claude code (16-dic-2026): selector de año (regla única en anio.py)
 # <--- hecho por claude code (seguridad 05-nov-2026): firma digital = PNG real del pad, de tamaño razonable (misma regla que la firma por enlace)
 from .forms import firma_png_valida as _firma_valida
 from .forms import FIRMA_MAX_ANCHO as _FIRMA_MAX_ANCHO, FIRMA_MAX_ALTO as _FIRMA_MAX_ALTO   # <--- hecho por claude code (seguridad 05-nov-2026): mismo tope de píxeles al armar el PDF
@@ -257,9 +258,22 @@ FICHAS_TIPOS = {   # slug de URL → (tipo_equipo, etiqueta, plantilla)
 SLUG_POR_TIPO = {v[0]: k for k, v in FICHAS_TIPOS.items()}
 
 
-def _redirect_fichas(tipo_equipo):
-    """Vuelve a la página del tipo de ficha (computadora → /mantenimiento/computadoras/)."""
-    return redirect('mantenimiento:fichas', tipo=SLUG_POR_TIPO.get(tipo_equipo, 'computadoras'))
+def _redirect_fichas(tipo_equipo, request=None):
+    """Vuelve a la página del tipo de ficha (computadora → /mantenimiento/computadoras/).
+    <--- hecho por claude code (16-dic-2026): con request, conserva ?anio= (POST, GET o Referer) si es distinto del actual."""
+    from django.urls import reverse
+    url = reverse('mantenimiento:fichas', kwargs={'tipo': SLUG_POR_TIPO.get(tipo_equipo, 'computadoras')})
+    if request is not None:
+        from urllib.parse import urlparse, parse_qs
+        from . import anio as _anio
+        crudo = request.POST.get('anio') or request.GET.get('anio')
+        if not crudo:
+            ref = request.META.get('HTTP_REFERER', '')
+            crudo = (parse_qs(urlparse(ref).query).get('anio') or [''])[0]
+        valor = _anio.leer_anio(type('_Q', (), {'GET': {'anio': crudo}}))
+        if crudo and valor != _anio.anio_actual():
+            url += f'?anio={valor}'
+    return redirect(url)
 
 
 def _aplicar_cambio_en_inventario(cam, obs_nueva=''):
@@ -415,7 +429,7 @@ def maintenance_dashboard(request, tipo='computadoras'):
         # <--- hecho por claude code (seguridad 05-nov-2026): cambio de equipo / reasignación escriben en el inventario → exigen acceso a Inventario
         if (request.POST.get('cambio_equipo') or request.POST.get('reasignacion')) and not _puede_inventario_u(request.user):
             _msg.error(request, 'El cambio de equipo y la reasignación modifican el inventario: necesitas acceso a Inventario.')
-            return _redirect_fichas(request.POST.get('tipo_equipo') or tipo_equipo)
+            return _redirect_fichas(request.POST.get('tipo_equipo') or tipo_equipo, request)
         post = _resolver_post_tipo_falla(request).copy()
         if not _es_auditora(request.user):   # <--- hecho por claude code (seguridad 05-nov-2026): solo la auditora escribe sus observaciones
             post['obs_auditora'] = ''
@@ -498,16 +512,18 @@ def maintenance_dashboard(request, tipo='computadoras'):
                 if field != '__all__'
             )
             messages.error(request, f'Error al guardar: {errores or "Verifica los campos requeridos."}')
-            return _redirect_fichas(request.POST.get('tipo_equipo') or tipo_equipo)
-        return _redirect_fichas(record.tipo_equipo)
+            return _redirect_fichas(request.POST.get('tipo_equipo') or tipo_equipo, request)
+        return _redirect_fichas(record.tipo_equipo, request)
 
     form = MaintenanceRecordForm()
     es_auditora = _es_auditora(request.user)
     if not es_auditora:   # <--- hecho por claude code (seguridad 05-nov-2026): el servidor ignora este campo si no es la auditora; se muestra de solo lectura
         form.fields['obs_auditora'].widget.attrs.update({'readonly': 'readonly', 'title': 'Solo la auditora puede escribir aquí'})
 
-    records = (MaintenanceRecord.objects.select_related('computadora', 'impresora', 'tipo_falla', 'televisor', 'control_origen')
-               .prefetch_related('fotos', 'casos_especiales').order_by('-date'))
+    anio_ctx = _anio.contexto(request)   # <--- hecho por claude code (16-dic-2026): año elegido (?anio=)
+    records = _anio.filtrar(MaintenanceRecord.objects.select_related('computadora', 'impresora', 'tipo_falla', 'televisor', 'control_origen')
+                            .prefetch_related('fotos', 'casos_especiales'), anio_ctx['anio']).order_by('-date')
+    _anio.marcar_de_anio(records, anio_ctx['anio'])   # préstamos abiertos de años anteriores: marca «de <año>»
     for r in records:   # <--- hecho por claude code (seguridad 05-nov-2026): enlace de firma con sello que caduca (las listas de abajo reutilizan estos mismos objetos)
         r.link_firma = _link_firma(r) if r.tipo_equipo in TIPOS_FIRMA_REMOTA else ''
 
@@ -575,6 +591,7 @@ def maintenance_dashboard(request, tipo='computadoras'):
     lab_equipos = {k: list(MaintenanceRecord.computadoras_de_laboratorio(k).order_by('asset_id').values('asset_id', 'modelo', 'serie'))
                    for k in MaintenanceRecord.LABORATORIOS}
     return render(request, plantilla, {
+        **anio_ctx,
         'lab_equipos':       lab_equipos,
         'puede_eliminar':    _puede_eliminar(request.user),   # <--- hecho por claude code (seguridad 05-nov-2026): el botón Eliminar solo a quien puede borrar
         'es_auditora':       es_auditora,
@@ -589,7 +606,7 @@ def maintenance_dashboard(request, tipo='computadoras'):
         'kpi_pendiente':     sum(1 for r in regs_tipo if r.status == 'Pendiente'),
         'kpi_proceso':       sum(1 for r in regs_tipo if r.status == 'En Proceso'),
         'kpi_completado':    sum(1 for r in regs_tipo if r.status == 'Completado'),
-        'kpi_mes':           sum(1 for r in regs_tipo if r.date and r.date >= datetime.date.today().replace(day=1)),
+        'kpi_mes':           sum(1 for r in regs_tipo if r.date and r.date.year == anio_ctx['anio'] and r.date.month == datetime.date.today().month),   # mismo mes del año elegido
         'form':              form,
         'records':           records,
         'records_comp':      records_comp,
@@ -1164,7 +1181,7 @@ def control_reporte_pdf(request):
                                     TableStyle, HRFlowable, Image as RLImage)
     from reportlab.lib.enums import TA_CENTER
 
-    registros = (MaintenanceRecord.objects.filter(tipo_equipo='control')
+    registros = (_anio.filtrar(MaintenanceRecord.objects.filter(tipo_equipo='control'), _anio.leer_anio(request))   # <--- hecho por claude code (16-dic-2026): año elegido
                  .select_related('computadora').order_by('date', 'record_id'))
 
     buf = BytesIO()
@@ -1306,9 +1323,14 @@ def _meta_con_falla(meta, falla, escapar=False):
             'archivo': f"{meta['archivo']}_{slugify(txt) or 'falla'}"}
 
 
-def _reporte_tipo_datos(tipo, falla=''):
-    """(encabezados, filas, anchos_cm) del reporte de un tipo. Las filas son listas de texto plano."""
-    regs = (MaintenanceRecord.objects.filter(tipo_equipo=tipo)
+def _meta_con_anio(meta, anio):
+    """<--- hecho por claude code (16-dic-2026): año en el título y en el nombre del archivo del reporte."""
+    return {**meta, 'titulo': f"{meta['titulo']} · {anio}", 'archivo': f"{meta['archivo']}_{anio}"}
+
+
+def _reporte_tipo_datos(tipo, falla='', anio=None):
+    """(encabezados, filas, anchos_cm) del reporte de un tipo (del año elegido). Las filas son listas de texto plano."""
+    regs = (_anio.filtrar(MaintenanceRecord.objects.filter(tipo_equipo=tipo), anio or _anio.anio_actual())
             .select_related('computadora', 'televisor', 'control_origen').order_by('id'))
     sn = lambda b: 'Sí' if b else 'No'
     base = lambda r: [r.record_id, (r.lab_display if r.laboratorio else (r.computadora.asset_id if r.computadora else '')) or '—',
@@ -1412,8 +1434,9 @@ def reporte_tipo_pdf(request, tipo):
     from reportlab.lib.enums import TA_CENTER
     from django.utils import timezone as _tz
     falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
-    meta = _meta_con_falla(_REPORTES_TIPO[tipo], falla, escapar=True)
-    enc, filas, anchos = _reporte_tipo_datos(tipo, falla)
+    anio = _anio.leer_anio(request)   # <--- hecho por claude code (16-dic-2026): reporte del año elegido
+    meta = _meta_con_anio(_meta_con_falla(_REPORTES_TIPO[tipo], falla, escapar=True), anio)
+    enc, filas, anchos = _reporte_tipo_datos(tipo, falla, anio)
     COLOR = colors.HexColor(meta['color']); GRAY_LT = colors.HexColor("#eeeeee")
     st_title = ParagraphStyle("t", fontSize=15, leading=18, fontName="Helvetica-Bold", textColor=COLOR, spaceAfter=5)
     st_sub   = ParagraphStyle("s", fontSize=9, fontName="Helvetica", textColor=colors.gray)
@@ -1497,8 +1520,9 @@ def reporte_tipo_excel(request, tipo):
     from openpyxl.utils import get_column_letter
     from django.utils import timezone as _tz
     falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
-    meta = _meta_con_falla(_REPORTES_TIPO[tipo], falla)
-    enc, filas, anchos = _reporte_tipo_datos(tipo, falla)
+    anio = _anio.leer_anio(request)   # <--- hecho por claude code (16-dic-2026): reporte del año elegido
+    meta = _meta_con_anio(_meta_con_falla(_REPORTES_TIPO[tipo], falla), anio)
+    enc, filas, anchos = _reporte_tipo_datos(tipo, falla, anio)
     wb = Workbook(); ws = wb.active; ws.title = meta['archivo'][:31]
     ws.append([meta['titulo']]); ws.append([f"Asociación Nuevo Amanecer – TechCare · Generado el {_tz.now().strftime('%d/%m/%Y %H:%M')} · {len(filas)} registros"])
     ws.append([])
@@ -1545,7 +1569,7 @@ def control_fichas_pdf(request, tipo='control'):
     if tipo not in nombres:
         raise Http404
     falla = _falla_pedida(request, tipo)   # <--- hecho por claude code (23-nov-2026): solo el tipo de falla elegido
-    registros = (_filtrar_falla(MaintenanceRecord.objects.filter(tipo_equipo=tipo), falla)
+    registros = (_filtrar_falla(_anio.filtrar(MaintenanceRecord.objects.filter(tipo_equipo=tipo), _anio.leer_anio(request)), falla)   # <--- hecho por claude code (16-dic-2026): año elegido
                  .order_by('date', 'record_id'))
     if not registros:
         return HttpResponse(f'No hay {nombres[tipo][0]} registradas.' if tipo != 'control' else 'No hay controles de equipo registrados.', content_type='text/plain')
@@ -1582,7 +1606,7 @@ def editar_mantenimiento(request, pk):
         # <--- hecho por claude code (seguridad 05-nov-2026): cambio de equipo / reasignación escriben en el inventario → exigen acceso a Inventario
         if (request.POST.get('cambio_equipo') or request.POST.get('reasignacion')) and not _puede_inventario_u(request.user):
             msg.error(request, 'El cambio de equipo y la reasignación modifican el inventario: necesitas acceso a Inventario.')
-            return _redirect_fichas(record.tipo_equipo)
+            return _redirect_fichas(record.tipo_equipo, request)
         # <--- hecho por claude code: el modal de edición es de computadora; preservamos el
         # tipo de equipo y los campos específicos del registro para no borrarlos al guardar.
         # <--- hecho por claude code: el modal de edición ya se adapta al tipo (computadora / impresora /
@@ -1673,7 +1697,7 @@ def editar_mantenimiento(request, pk):
                 for field, errs in form.errors.items() if field != '__all__'
             )
             msg.error(request, f'Error al actualizar: {errores or "Verifica los campos requeridos."}')
-        return _redirect_fichas(record.tipo_equipo)
+        return _redirect_fichas(record.tipo_equipo, request)
 
     # GET → devuelve JSON con los datos del registro para llenar el modal
     import json as _json
@@ -1809,7 +1833,7 @@ def eliminar_mantenimiento(request, pk):
     rid, tipo = record.record_id, record.tipo_equipo
     record.delete()   # queda en el historial (simple_history) con quién lo borró
     msg.success(request, f'Registro {rid} eliminado. Las demás fichas conservan su número.')
-    return _redirect_fichas(tipo)
+    return _redirect_fichas(tipo, request)
 
 
 # ─────────────────────────────────────────────────────────────

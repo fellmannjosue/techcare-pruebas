@@ -24,18 +24,26 @@
       {% for m in modulos %}
       <div class="col-12 col-xl-6">
         <label class="lp-mod" style="--c:{{ m.color }}">
-          <input type="checkbox" class="form-check-input lp-chk" name="modulos" value="{{ m.clave }}"{% if not m.opcional %} checked{% endif %}>
+          {% if m.solo_respaldo %}{# <--- hecho por claude code (16-dic-2026): solo respaldo por comando, nunca se limpia #}
+          <input type="checkbox" class="form-check-input" disabled>
+          {% else %}<input type="checkbox" class="form-check-input lp-chk" name="modulos" value="{{ m.clave }}"{% if not m.opcional %} checked{% endif %}>{% endif %}
           <span class="lp-ico"><i class="ti {{ m.icono }}"></i></span>
           <span class="lp-txt">
             <span class="fw-bold d-block">{{ m.titulo }}</span>
             <span class="text-muted small d-block">{{ m.nota }}</span>
+            {% if m.solo_respaldo %}
+            <span class="small d-block mt-1"><b class="text-success">Solo respaldo: no se borra nada.</b> Se guarda por comando (pesa cientos de MB):</span>
+            <code class="small d-block user-select-all">cd /home/admin2/techcare_project/system_proyect &amp;&amp; ../venv/bin/python manage.py respaldar_modulos {{ m.clave }}</code>
+            <span class="small text-muted d-block">Luego aparece en «Respaldos guardados» para descargar, revisar o restaurar. También incluye el historial y los archivos. No incluye DataShow ni Red.</span>
+            {% else %}
             <span class="small d-block mt-1"><b class="text-danger">Se borra:</b>
               {% for t in m.tablas_borrar %}{{ t.nombre }} ({{ t.n }}){% if not forloop.last %} · {% endif %}{% endfor %}
               {% if m.historial %} · historial ({{ m.historial }}){% endif %}</span>
-            {% if m.tablas_conservar %}<span class="small text-muted d-block"><b>Se conserva:</b>
+            {% endif %}
+            {% if m.tablas_conservar and not m.solo_respaldo %}<span class="small text-muted d-block"><b>Se conserva:</b>
               {% for t in m.tablas_conservar %}{{ t.nombre }} ({{ t.n }}){% if not forloop.last %} · {% endif %}{% endfor %}</span>{% endif %}
           </span>
-          <span class="badge bg-red-lt text-red lp-n">{{ m.total_borrar }}</span>
+          {% if m.solo_respaldo %}<span class="badge bg-green-lt text-green lp-n">{{ m.total_conservar }}</span>{% else %}<span class="badge bg-red-lt text-red lp-n">{{ m.total_borrar }}</span>{% endif %}
         </label>
       </div>
       {% endfor %}
@@ -60,7 +68,7 @@
           <td><div class="fw-semibold">{{ r.fecha|date:"d/m/Y H:i" }}</div><div class="text-muted small">{{ r.nombre }} · {{ r.usuario }}</div></td>
           <td class="small">{{ r.modulos|join:" · " }}</td>
           <td class="text-nowrap">{{ r.mb }} MB</td>
-          <td>{% if r.subido %}<span class="badge bg-purple-lt text-purple">Subido</span>{% elif r.limpiado %}<span class="badge bg-secondary-lt">BD limpiada</span>{% elif r.vigente %}<span class="badge bg-green-lt text-green">Listo para limpiar</span>{% else %}<span class="badge bg-yellow-lt text-yellow">Vencido</span>{% endif %}
+          <td>{% if r.subido %}<span class="badge bg-purple-lt text-purple">Subido</span>{% elif r.limpiado %}<span class="badge bg-secondary-lt">BD limpiada</span>{% elif r.solo_respaldo %}<span class="badge bg-blue-lt text-blue">Solo respaldo</span>{% elif r.vigente %}<span class="badge bg-green-lt text-green">Listo para limpiar</span>{% else %}<span class="badge bg-yellow-lt text-yellow">Vencido</span>{% endif %}
             {% if r.restaurado %}<div class="small text-muted mt-1"><i class="ti ti-restore"></i> Restaurado {{ r.restaurado.fecha|slice:":10" }} · {{ r.restaurado.agregados }} reg.</div>{% endif %}</td>
           <td class="text-nowrap">
             <a class="btn btn-sm" href="{% url 'settings_limpieza_descargar' %}?f={{ r.nombre }}"><i class="ti ti-download me-1"></i>Descargar</a>
@@ -116,6 +124,10 @@
               <tbody id="lp-r-filas"></tbody>
             </table>
           </div>
+          <div id="lp-r-conflictos" class="alert alert-warning mt-3" hidden>{# <--- hecho por claude code (16-dic-2026): aviso de campos únicos que chocan #}
+            <b>Atención:</b> estos registros del respaldo chocan con otros que ya existen y la restauración se cancelaría entera:
+            <ul class="mb-0" id="lp-r-conf-lista"></ul>
+          </div>
           <div id="lp-r-nada" class="alert alert-info mt-3" hidden>No hay nada que restaurar: todo lo del respaldo ya está en la base de datos.</div>
           <div id="lp-r-confirmar" class="mt-3">
             <div class="mb-3"><label class="form-label">Tu contraseña</label><input type="password" name="password" class="form-control" autocomplete="current-password" id="lp-r-pass"></div>
@@ -159,5 +171,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'accounts/js/settings_limpieza.js' %}?v=2"></script>
+<script src="{% static 'accounts/js/settings_limpieza.js' %}?v=3"></script>
 {% endblock %}
