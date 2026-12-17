@@ -1,0 +1,35 @@
+{% load static %}{# <--- hecho por claude code (16-dic-2026): selector de año del inventario y panel Pendientes de pasar al año (JS en inventario_anio.js) #}
+<link rel="stylesheet" href="{% static 'inventario/css/inventario_anio.css' %}?v=1">
+{% include 'mantenimiento/_anio_selector.html' %}
+{% if inv_anio_nuevo and inv_tipo %}
+<div class="card mb-3" id="inv-anio-panel" data-url="{% url 'inventario:pasar_a_anio' %}" data-tipo="{{ inv_tipo }}" data-anio="{{ anio }}">
+  {% csrf_token %}
+  <div class="card-header">
+    <h3 class="card-title"><i class="ti ti-calendar-check me-2 text-primary"></i>Pendientes de pasar a {{ anio }} ({{ inv_pendientes_n }})</h3>
+    <div class="card-actions text-muted small">En {{ anio }} el inventario arranca en 0: confirma cada equipo al revisarlo. {{ anio|add:"-1" }} no se modifica.</div>
+  </div>
+  <div class="card-body">
+    <div id="inv-anio-msg" class="alert py-2 mb-2" role="alert" hidden></div>
+    {% if inv_pendientes_n %}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+      <input type="search" id="inv-anio-buscar" class="form-control form-control-sm w-auto" placeholder="Buscar por Asset ID o modelo…" aria-label="Buscar pendientes">
+      <label class="form-check mb-0"><input type="checkbox" class="form-check-input" id="inv-anio-todos"><span class="form-check-label">Marcar todos los visibles</span></label>
+      <button type="button" class="btn btn-sm btn-primary ms-auto" id="inv-anio-pasar-sel" disabled><i class="ti ti-arrow-big-right-lines me-1"></i>Pasar a {{ anio }} (<span class="inv-n">0</span>)</button>
+    </div>
+    <div class="list-group list-group-flush border rounded inv-anio-lista">
+      {% for o in inv_pendientes %}
+      <div class="list-group-item d-flex align-items-center gap-2 py-1" data-inv-fila="{{ o.pk }}">
+        <input type="checkbox" class="form-check-input inv-chk m-0" aria-label="Marcar {{ o.asset_id }}">
+        <span class="fw-semibold">{{ o.asset_id }}</span><span class="text-muted small text-truncate">{{ o.modelo }}</span>
+        <button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-inv-uno="{{ o.pk }}">Pasar a {{ anio }}</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-muted"><i class="ti ti-circle-check text-green me-1"></i>No quedan {{ inv_etiqueta }} pendientes de pasar a {{ anio }}.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+<script src="{% static 'mantenimiento/js/anio_selector.js' %}?v=1"></script>
+<script src="{% static 'inventario/js/inventario_anio.js' %}?v=1"></script>

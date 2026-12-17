@@ -16,7 +16,10 @@ from .views_summary import (
     summary_coordinacion_col,
 )
 
+from .views_anio import cambiar_anio   # <--- hecho por claude code (16-dic-2026): año global
+
 urlpatterns = [
+    path("anio/", cambiar_anio, name="cambiar_anio"),   # <--- hecho por claude code (16-dic-2026): POST, guarda el año en la sesión
 
     # ============================
     # 🔔 NOTIFICACIONES

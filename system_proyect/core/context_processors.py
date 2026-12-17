@@ -7,6 +7,32 @@ def current_year(request):
     return {'year': datetime.now().year}
 
 
+def anio_global(request):
+    """<--- hecho por claude code (16-dic-2026): año GLOBAL para el selector de la barra superior (tc_anio, tc_anios, tc_anio_es_actual)."""
+    u = getattr(request, 'user', None)
+    if u is None or not u.is_authenticated:
+        return {}
+    from django.core.cache import cache
+    from mantenimiento import anio as anio_lib
+    anio = anio_lib.leer_anio(request)
+    actual = anio_lib.anio_actual()
+    base = cache.get('tc_anios_base')   # años con fichas: cambia poco, no se consulta en cada página
+    if base is None:
+        try:
+            from mantenimiento.models import MaintenanceRecord
+            base = sorted({d.year for d in MaintenanceRecord.objects.dates('date', 'year')})
+        except Exception:
+            base = []
+        cache.set('tc_anios_base', base, 300)
+    from core import anio_sistema
+    if anio_sistema.filas():   # con la tabla de años manda ella: los ocultos no salen en el selector
+        anios = sorted(set(anio_sistema.visibles()) | {actual, anio}, reverse=True)
+    else:
+        anios = sorted(set(base) | {actual, actual + 1, anio}, reverse=True)
+    return {'tc_anio': anio, 'tc_anios': anios, 'tc_anio_actual': actual, 'tc_anio_es_actual': anio == actual,
+            'tc_anio_cerrado': anio_sistema.anio_cerrado(anio)}
+
+
 def version_context(request):
     """<--- hecho por claude code: versión en el footer + modal de novedades (una vez por versión).
 
@@ -27,7 +53,8 @@ def version_context(request):
         except Exception:
             mostrar = False
     from core.middleware import SesionInactividadMiddleware
-    return {'app_version': v, 'novedades': ent, 'mostrar_novedades': mostrar,
+    return {**anio_global(request),   # <--- hecho por claude code (16-dic-2026): año global (sin tocar settings: va con version_context, ya registrado)
+            'app_version': v, 'novedades': ent, 'mostrar_novedades': mostrar,
             'version_menor': es_menor,
             'sesion_inactividad_min': SesionInactividadMiddleware.minutos(),   # <--- hecho por claude code (28-sep-2026): lo lee idle_logout
             'registro_abierto': _registro_abierto()}   # <--- hecho por claude code (07-dic-2026): enlace «Crear usuario» del login

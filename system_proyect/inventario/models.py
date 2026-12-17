@@ -349,3 +349,31 @@ class ItemGeneral(AuditModel):
 
     def __str__(self):
         return f"{self.codigo} – {self.descripcion}"
+
+
+# <--- hecho por claude code (16-dic-2026): inventario por AÑO. Año base 2026: todo equipo existente cuenta en 2026 sin fila.
+# Para años posteriores solo cuentan los equipos con fila aquí (confirmados o dados de alta ese año). Nada se borra ni se mueve:
+# el equipo es el mismo registro (mismo Asset ID) y Red, DataShow y Mantenimiento siguen enlazados igual. Lógica en inventario/anio.py.
+class InventarioAnual(models.Model):
+    TIPOS = [
+        ('computadora', 'Computadora'), ('monitor', 'Monitor'), ('televisor', 'Televisor'),
+        ('impresora', 'Impresora'), ('router', 'Router'), ('datashow', 'DataShow'),
+    ]
+    tipo = models.CharField("Tipo de equipo", max_length=12, choices=TIPOS)
+    objeto_id = models.PositiveIntegerField("ID del equipo")   # pk del equipo (sin FK a propósito: son 6 tablas)
+    anio = models.PositiveSmallIntegerField("Año")
+    es_alta = models.BooleanField("Alta de ese año", default=False,
+                                  help_text="El equipo se registró en este año (no existía en años anteriores).")
+    confirmado_por = models.ForeignKey('auth.User', null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name='+', verbose_name="Confirmado por")
+    confirmado_en = models.DateTimeField("Confirmado en", auto_now_add=True)
+    observacion = models.CharField("Observación", max_length=200, blank=True, default='')
+
+    class Meta:
+        verbose_name = "Equipo confirmado en un año"
+        verbose_name_plural = "Inventario por año"
+        unique_together = [('tipo', 'objeto_id', 'anio')]
+        indexes = [models.Index(fields=['tipo', 'anio'])]
+
+    def __str__(self):
+        return f"{self.tipo} #{self.objeto_id} · {self.anio}"

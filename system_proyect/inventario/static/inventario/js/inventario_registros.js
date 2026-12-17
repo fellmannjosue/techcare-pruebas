@@ -37,7 +37,8 @@ $(document).on('click', '#subtabs-prefijo [data-prefijo]', function () {
   var rx = pref ? '^' + pref.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
   $('#tablaComputadoras').DataTable().column(1).search(rx, true, false).draw();
   document.querySelectorAll('.exp-comp').forEach(function (a) {
-    a.href = a.dataset.base + (pref ? '?prefijo=' + encodeURIComponent(pref) : '');
+    /* <--- hecho por claude code (16-dic-2026): data-base ya puede traer ?anio=; se une con & */
+    a.href = a.dataset.base + (pref ? (a.dataset.base.indexOf('?') < 0 ? '?' : '&') + 'prefijo=' + encodeURIComponent(pref) : '');
   });
   // al filtrar se limpia la selección (evita aplicar un grupo a filas que ya no se ven)
   document.querySelectorAll('.chk-comp').forEach(function (c) { c.checked = false; });

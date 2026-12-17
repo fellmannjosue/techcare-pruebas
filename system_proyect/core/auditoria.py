@@ -38,6 +38,7 @@ PROHIBIDAS = (
     '/accounts/iniciar-como/',
     '/accounts/settings/auditoria-rol/',
     '/accounts/settings/limpieza/',
+    '/accounts/settings/anios/',   # años del sistema (17-dic-2026)
     '/accounts/settings/restablecer/',   # restablecimiento masivo de contraseñas (15-dic-2026)
     # Directorio de teléfonos de los encargados (pedido del usuario, 10-nov-2026): el auditor no lo ve
     '/enfermeria/directorio/',
@@ -49,6 +50,7 @@ POST_PERMITIDOS = (
     '/accounts/logout/',
     '/accounts/maestro_logout/',
     '/core/api/notificaciones/marcar/',
+    '/core/anio/',   # <--- hecho por claude code (16-dic-2026): el año global solo vive en la sesión (no toca la BD)
     '/core/api/version/visto/',   # «Entendido» de Novedades (si no, la ventana sale en cada recarga)
     '/notas-parcial/leer-notificacion/',
     '/equipos/api/latido/',   # <--- hecho por claude code (11-dic-2026): el .exe del auditor también avisa que está abierto

@@ -18,20 +18,55 @@ ESTADOS_ABIERTOS = ('Pendiente', 'En Proceso')
 
 
 def anio_actual():
-    return timezone.now().date().year   # USE_TZ=False: no usar localdate()
+    """Año VIGENTE de core.AnioSistema (Configuración → Años del sistema); sin tabla o sin vigente, el del calendario."""
+    from core import anio_sistema
+    return anio_sistema.vigente() or timezone.now().date().year   # USE_TZ=False: no usar localdate()
+
+
+SESION_CLAVE = 'tc_anio'
+
+
+def _anio_valido(crudo, actual):
+    crudo = str(crudo or '').strip()
+    from core import anio_sistema
+    if crudo.isdecimal() and len(crudo) == 4 and ANIO_MIN <= int(crudo) <= max(actual + 1, anio_sistema.tope()):
+        return int(crudo)
+    return None
 
 
 def leer_anio(request):
-    """Año pedido en ?anio=; si falta o es raro (no dígitos, fuera de rango), el actual."""
-    crudo = (request.GET.get('anio') or '').strip()
+    """<--- hecho por claude code (16-dic-2026): año GLOBAL. Prioridad: ?anio= válido (se GUARDA en la sesión) →
+    sesión (tc_anio) válida → año actual. Un ?anio= raro se ignora y se cae a la sesión/actual."""
     actual = anio_actual()
-    if crudo.isdecimal() and len(crudo) == 4 and ANIO_MIN <= int(crudo) <= actual + 1:
-        return int(crudo)
+    sesion = getattr(request, 'session', None)
+    pedido = _anio_valido(request.GET.get('anio'), actual)
+    if pedido is not None:
+        if sesion is not None and sesion.get(SESION_CLAVE) != pedido:
+            sesion[SESION_CLAVE] = pedido
+        return pedido
+    if sesion is not None:
+        guardado = _anio_valido(sesion.get(SESION_CLAVE), actual)
+        if guardado is not None:
+            return guardado
     return actual
+
+
+def guardar_anio(request, crudo):
+    """Guarda el año en la sesión si es válido; devuelve el año o None (no cambia nada)."""
+    valido = _anio_valido(crudo, anio_actual())
+    if valido is not None:
+        request.session[SESION_CLAVE] = valido
+    return valido
 
 
 def anios_disponibles(seleccionado=None):
     """Años con fichas (por date) + el actual (+ el elegido), de más reciente a más antiguo."""
+    from core import anio_sistema
+    if anio_sistema.filas():   # <--- hecho por claude code (16-dic-2026): con la tabla de años manda ella (los ocultos no salen)
+        anios = set(anio_sistema.visibles()) | {anio_actual()}
+        if seleccionado:
+            anios.add(seleccionado)
+        return sorted(anios, reverse=True)
     from .models import MaintenanceRecord
     anios = {d.year for d in MaintenanceRecord.objects.dates('date', 'year')}
     anios.add(anio_actual())

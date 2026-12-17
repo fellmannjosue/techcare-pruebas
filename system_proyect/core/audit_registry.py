@@ -42,8 +42,9 @@ def register_all():
         _safe_register(m)
 
     # ── core ──
-    from core.models import Notificacion
+    from core.models import AnioSistema, Notificacion
     _safe_register(Notificacion)
+    _safe_register(AnioSistema)   # <--- hecho por claude code (16-dic-2026): bitácora de los años del sistema
 
     # ── enfermeria ──
     from enfermeria.models import (
@@ -62,8 +63,10 @@ def register_all():
         Computadora, DataShow, EdificioComputadora, GradoComputadora, GradoTelevisor,
         Impresora, InventoryItem, ModeloComputadora, ModeloMonitor, ModeloTelevisor,
         Monitor, Router, SerieComputadora, SubtipoGradoComputadora, Televisor,
+        InventarioAnual,   # <--- hecho por claude code (16-dic-2026): quién pasó cada equipo a un año
     )
     for m in (
+        InventarioAnual,
         AreaComputadora, AreaTelevisor, AsignadoAComputadora, CategoriaInventario,
         Computadora, DataShow, EdificioComputadora, GradoComputadora, GradoTelevisor,
         Impresora, InventoryItem, ModeloComputadora, ModeloMonitor, ModeloTelevisor,

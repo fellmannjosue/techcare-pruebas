@@ -95,6 +95,24 @@ from reportlab.platypus import Table, TableStyle
 from reportlab.lib.pagesizes import letter, landscape
 from reportlab.lib.units import cm
 
+from . import anio as inv_anio   # <--- hecho por claude code (16-dic-2026): inventario por año («Confirmar equipos»)
+from mantenimiento import anio as _anio_lib
+
+
+def _alta_anio(request, obj):
+    """Equipo recién creado: entra directo al año que se está viendo (?anio=) si es posterior a 2026."""
+    inv_anio.registrar_alta(obj, _anio_lib.leer_anio(request), request.user)
+
+
+def _volver(request, nombre):
+    """Redirige a la página de inventario conservando ?anio=."""
+    ctx = _anio_lib.contexto(request)
+    return redirect(reverse(nombre) + ctx['anio_qs'])
+
+
+def _filtrar_anio(request, qs, tipo):
+    return inv_anio.filtrar(qs, tipo, _anio_lib.leer_anio(request))
+
 from .models import (
     InventoryItem,
     Computadora, Televisor, Impresora, Router, DataShow, Monitor,
@@ -318,18 +336,20 @@ def inventario_computadoras(request):
                 try:
                     with _tx_inv.atomic():   # savepoint: dos altas a la vez pueden chocar en el Asset ID (UNIQUE)
                         comp.save()
-                    return redirect("inventario:inventario_computadoras")
+                        _alta_anio(request, comp)
+                    return _volver(request, "inventario:inventario_computadoras")
                 except _IntegrityError:
                     form.add_error(None, 'Otro usuario registró una computadora al mismo tiempo; vuelve a guardar.')
     else:
         form = ComputadoraForm()
 
-    total_comp = Computadora.objects.count()
+    comps_anio = _filtrar_anio(request, Computadora.objects.all(), 'computadora')   # <--- hecho por claude code (16-dic-2026): solo las del año elegido
+    total_comp = comps_anio.count()
     prefijos_tabs = [
-        {"key": "IDANACOMP",   "label": "General",   "count": Computadora.objects.filter(asset_id__startswith="IDANACOMP").count()},
-        {"key": "IDANALABBL",  "label": "Lab BL",    "count": Computadora.objects.filter(asset_id__startswith="IDANALABBL").count()},
-        {"key": "IDANALABCOL", "label": "Lab COL",   "count": Computadora.objects.filter(asset_id__startswith="IDANALABCOL").count()},
-        {"key": "IDCFPLAB",    "label": "Lab CFP",   "count": Computadora.objects.filter(asset_id__startswith="IDCFPLAB").count()},
+        {"key": "IDANACOMP",   "label": "General",   "count": comps_anio.filter(asset_id__startswith="IDANACOMP").count()},
+        {"key": "IDANALABBL",  "label": "Lab BL",    "count": comps_anio.filter(asset_id__startswith="IDANALABBL").count()},
+        {"key": "IDANALABCOL", "label": "Lab COL",   "count": comps_anio.filter(asset_id__startswith="IDANALABCOL").count()},
+        {"key": "IDCFPLAB",    "label": "Lab CFP",   "count": comps_anio.filter(asset_id__startswith="IDCFPLAB").count()},
     ]
 
     return render(request, "inventario/inventario_computadoras.html", {
@@ -338,11 +358,12 @@ def inventario_computadoras(request):
         "next_id_bl":        _siguiente_asset_id_computadora('lab_bl'),
         "next_id_col":       _siguiente_asset_id_computadora('lab_col'),
         "next_id_inf":       _siguiente_asset_id_computadora('informatica'),
-        "computadoras":      Computadora.objects.order_by("-id"),
+        "computadoras":      comps_anio.order_by("-id"),
         "edificios":         EdificioComputadora.objects.all(),
         "subtipos_otros":    SubtipoGradoComputadora.objects.all(),
         "total_comp":        total_comp,
         "prefijos_tabs":     prefijos_tabs,
+        **inv_anio.contexto(request, 'computadora'),
     })
 
 
@@ -390,14 +411,16 @@ def inventario_televisores(request):
             tv.serie    = 'Pendiente'
             tv.ip       = '0.0.0.0'
             tv.save()
-            return redirect("inventario:inventario_televisores")
+            _alta_anio(request, tv)
+            return _volver(request, "inventario:inventario_televisores")
     else:
         form = TelevisorForm()
 
     return render(request, "inventario/inventario_televisores.html", {
         "form":       form,
         "next_id":    _siguiente_asset_id_televisor(),
-        "televisores": Televisor.objects.order_by("-id"),
+        "televisores": _filtrar_anio(request, Televisor.objects.all(), 'televisor').order_by("-id"),
+        **inv_anio.contexto(request, 'televisor'),
     })
 
 
@@ -427,7 +450,8 @@ def inventario_impresoras(request):
             imp = form.save(commit=False)
             imp.asset_id = _siguiente_asset_id_impresora()  # <--- hecho por claude code: ID auto en el servidor
             imp.save()
-            return redirect("inventario:inventario_impresoras")
+            _alta_anio(request, imp)
+            return _volver(request, "inventario:inventario_impresoras")
     else:
         form = ImpresoraForm()
 
@@ -435,7 +459,8 @@ def inventario_impresoras(request):
         "form": form,
         "year": year,
         "next_id": _siguiente_asset_id_impresora(),  # <--- hecho por claude code: mostrar el próximo ID
-        "impresoras": Impresora.objects.order_by("-id")
+        "impresoras": _filtrar_anio(request, Impresora.objects.all(), 'impresora').order_by("-id"),
+        **inv_anio.contexto(request, 'impresora'),
     })
 
 
@@ -446,15 +471,16 @@ def inventario_routers(request):
     if request.method == "POST":
         form = RouterForm(request.POST)
         if form.is_valid():
-            form.save()
-            return redirect("inventario:inventario_routers")
+            _alta_anio(request, form.save())
+            return _volver(request, "inventario:inventario_routers")
     else:
         form = RouterForm()
 
     return render(request, "inventario/inventario_routers.html", {
         "form": form,
         "year": year,
-        "routers": Router.objects.order_by("-id")
+        "routers": _filtrar_anio(request, Router.objects.all(), 'router').order_by("-id"),
+        **inv_anio.contexto(request, 'router'),
     })
 
 
@@ -465,15 +491,16 @@ def inventario_datashows(request):
     if request.method == "POST":
         form = DataShowForm(request.POST)
         if form.is_valid():
-            form.save()
-            return redirect("inventario:inventario_datashows")
+            _alta_anio(request, form.save())
+            return _volver(request, "inventario:inventario_datashows")
     else:
         form = DataShowForm()
 
     return render(request, "inventario/inventario_datashows.html", {
         "form": form,
         "year": year,
-        "datashows": DataShow.objects.order_by("-id")
+        "datashows": _filtrar_anio(request, DataShow.objects.all(), 'datashow').order_by("-id"),
+        **inv_anio.contexto(request, 'datashow'),
     })
 
 
@@ -485,8 +512,8 @@ def inventario_monitores(request):
     if request.method == "POST":
         form = MonitorForm(request.POST)
         if form.is_valid():
-            form.save()
-            return redirect("inventario:inventario_monitores")
+            _alta_anio(request, form.save())
+            return _volver(request, "inventario:inventario_monitores")
     else:
         form = MonitorForm()
 
@@ -516,7 +543,8 @@ def inventario_monitores(request):
     return render(request, "inventario/inventario_monitores.html", {
         "form":              form,
         "year":              year,
-        "monitores":         Monitor.objects.order_by("-id"),
+        "monitores":         _filtrar_anio(request, Monitor.objects.all(), 'monitor').order_by("-id"),
+        **inv_anio.contexto(request, 'monitor'),
         "prefijos":          prefijos,
         "next_ids":          next_ids,
         "modelos_monitor":   modelos_monitor,
@@ -534,23 +562,25 @@ def inventario_monitores(request):
 def inventario_registros(request):
     year = datetime.datetime.now().year
 
+    comps_anio = _filtrar_anio(request, Computadora.objects.all(), 'computadora')   # <--- hecho por claude code (16-dic-2026): año elegido
     prefijos_comp = [
-        {"key": "IDANACOMP",   "label": "General",  "count": Computadora.objects.filter(asset_id__startswith="IDANACOMP").count()},
-        {"key": "IDANALABBL",  "label": "Lab BL",   "count": Computadora.objects.filter(asset_id__startswith="IDANALABBL").count()},
-        {"key": "IDANALABCOL", "label": "Lab COL",  "count": Computadora.objects.filter(asset_id__startswith="IDANALABCOL").count()},
-        {"key": "IDCFPLAB",    "label": "Lab CFP",  "count": Computadora.objects.filter(asset_id__startswith="IDCFPLAB").count()},
+        {"key": "IDANACOMP",   "label": "General",  "count": comps_anio.filter(asset_id__startswith="IDANACOMP").count()},
+        {"key": "IDANALABBL",  "label": "Lab BL",   "count": comps_anio.filter(asset_id__startswith="IDANALABBL").count()},
+        {"key": "IDANALABCOL", "label": "Lab COL",  "count": comps_anio.filter(asset_id__startswith="IDANALABCOL").count()},
+        {"key": "IDCFPLAB",    "label": "Lab CFP",  "count": comps_anio.filter(asset_id__startswith="IDCFPLAB").count()},
     ]
 
     return render(request, "inventario/inventario_registros.html", {
-        "computadoras":  Computadora.objects.order_by("id"),
-        "impresoras":    Impresora.objects.order_by("id"),
-        "televisores":   Televisor.objects.order_by("id"),
-        "routers":       Router.objects.order_by("id"),
-        "datashows":     DataShow.objects.order_by("id"),
-        "monitores":     Monitor.objects.order_by("id"),
+        "computadoras":  comps_anio.order_by("id"),
+        "impresoras":    _filtrar_anio(request, Impresora.objects.all(), 'impresora').order_by("id"),
+        "televisores":   _filtrar_anio(request, Televisor.objects.all(), 'televisor').order_by("id"),
+        "routers":       _filtrar_anio(request, Router.objects.all(), 'router').order_by("id"),
+        "datashows":     _filtrar_anio(request, DataShow.objects.all(), 'datashow').order_by("id"),
+        "monitores":     _filtrar_anio(request, Monitor.objects.all(), 'monitor').order_by("id"),
         "year":          year,
         "prefijos_comp": prefijos_comp,
-        "total_comp":    Computadora.objects.count(),
+        "total_comp":    comps_anio.count(),
+        **_anio_lib.contexto(request),
     })
 
 # ==============================================================
@@ -1249,7 +1279,7 @@ def exportar_excel_inventario(request, categoria):
     elif categoria == 'impresoras':
         ws.title = "Impresoras"
         estilizar_cabecera(ws, ["Asset ID", "Nombre", "Modelo", "Serie", "Asignado a", "Nivel Tinta", "Última vez llenado", "Cant. Impresiones", "A Color", "Observaciones"])
-        for i in Impresora.objects.all().order_by('asset_id'):
+        for i in _filtrar_anio(request, Impresora.objects.all(), 'impresora').order_by('asset_id'):
             ws.append([i.asset_id, i.nombre, i.modelo, i.serie, i.asignado_a, i.nivel_tinta,
                         str(i.ultima_vez_llenado) if i.ultima_vez_llenado else '', i.cantidad_impresiones,
                         'Sí' if i.a_color else 'No', i.observaciones or ''])
@@ -1257,19 +1287,19 @@ def exportar_excel_inventario(request, categoria):
     elif categoria == 'televisores':
         ws.title = "Televisores"
         estilizar_cabecera(ws, ["Asset ID", "Modelo", "Serie", "IP", "Grado", "Área", "Observaciones"])
-        for t in Televisor.objects.all().order_by('asset_id'):
+        for t in _filtrar_anio(request, Televisor.objects.all(), 'televisor').order_by('asset_id'):
             ws.append([t.asset_id, t.modelo, t.serie, t.ip, t.grado, t.area, t.observaciones or ''])
 
     elif categoria == 'routers':
         ws.title = "Routers"
         estilizar_cabecera(ws, ["Asset ID", "Modelo", "Serie", "Nombre Router", "IP Asignada", "IP Uso", "Ubicado", "Observaciones"])
-        for r in Router.objects.all().order_by('asset_id'):
+        for r in _filtrar_anio(request, Router.objects.all(), 'router').order_by('asset_id'):
             ws.append([r.asset_id, r.modelo, r.serie, r.nombre_router, r.ip_asignada, r.ip_uso, r.ubicado, r.observaciones or ''])
 
     elif categoria == 'datashows':
         ws.title = "DataShows"
         estilizar_cabecera(ws, ["Asset ID", "Nombre", "Modelo", "Serie", "Estado", "Cable Corriente", "HDMI", "VGA", "Extensión", "Observaciones"])
-        for d in DataShow.objects.all().order_by('asset_id'):
+        for d in _filtrar_anio(request, DataShow.objects.all(), 'datashow').order_by('asset_id'):
             ws.append([d.asset_id, d.nombre, d.modelo, d.serie, d.estado,
                         'Sí' if d.cable_corriente else 'No', 'Sí' if d.hdmi else 'No',
                         'Sí' if d.vga else 'No', 'Sí' if d.extension else 'No', d.observaciones or ''])
@@ -1277,7 +1307,7 @@ def exportar_excel_inventario(request, categoria):
     elif categoria == 'monitores':
         ws.title = "Monitores"
         estilizar_cabecera(ws, ["Asset ID", "Modelo", "Serie", "Tipo Ubicación", "Laboratorio", "Asignado a", "Observaciones"])
-        for m in Monitor.objects.all().order_by('asset_id'):
+        for m in _filtrar_anio(request, Monitor.objects.all(), 'monitor').order_by('asset_id'):
             ws.append([m.asset_id, m.modelo, m.serie,
                         m.get_ubicacion_tipo_display() if m.ubicacion_tipo else '',
                         m.laboratorio or '', m.asignado_a or '', m.observaciones or ''])
@@ -1304,6 +1334,27 @@ def exportar_excel_inventario(request, categoria):
 
 
 # ===================== EXPORTAR PDF =====================
+# <--- hecho por claude code (16-dic-2026): «Confirmar equipos» — pasa equipos del año anterior al año elegido (uno o varios).
+# Mismo candado que el resto de Inventario (_inventario_required). El auditor no llega aquí: su POST lo corta AuditoriaMiddleware (403).
+@_inventario_required
+@require_POST
+def pasar_a_anio(request):
+    tipo = (request.POST.get('tipo') or '').strip()
+    crudo = (request.POST.get('anio') or '').strip()
+    if tipo not in inv_anio.TIPOS:
+        return JsonResponse({'ok': False, 'error': 'Tipo de equipo no válido.'}, status=400)
+    if not (crudo.isdecimal() and len(crudo) == 4):
+        return JsonResponse({'ok': False, 'error': 'Año no válido.'}, status=400)
+    anio = int(crudo)
+    if not (inv_anio.ANIO_BASE < anio <= _anio_lib.anio_actual() + 1):
+        return JsonResponse({'ok': False, 'error': f'Solo se puede pasar equipos a un año posterior a {inv_anio.ANIO_BASE}.'}, status=400)
+    ids = _ids_validos(request.POST.getlist('ids'))
+    if not ids:
+        return JsonResponse({'ok': False, 'error': 'Selecciona al menos un equipo (máximo %d).' % _MAX_BULK}, status=400)
+    n = inv_anio.confirmar(tipo, ids, anio, request.user)
+    return JsonResponse({'ok': True, 'pasados': n, 'ya_estaban': len(ids) - n, 'anio': anio})
+
+
 # <--- hecho por claude code (17-sep-2026): PDF de cada pestaña de "Registros de inventario".
 _PREFIJOS_EXPORT = {'IDANACOMP': 'General', 'IDANALABBL': 'Lab BL', 'IDANALABCOL': 'Lab COL', 'IDCFPLAB': 'Lab CFP'}
 
@@ -1311,7 +1362,7 @@ _PREFIJOS_EXPORT = {'IDANACOMP': 'General', 'IDANALABBL': 'Lab BL', 'IDANALABCOL
 def _comp_por_prefijo(request):
     """Computadoras filtradas por el prefijo de Asset ID que viene en ?prefijo= (solo valores conocidos)."""
     pref = (request.GET.get('prefijo') or '').strip()
-    qs = Computadora.objects.all()
+    qs = _filtrar_anio(request, Computadora.objects.all(), 'computadora')   # <--- hecho por claude code (16-dic-2026): respeta ?anio=
     return qs.filter(asset_id__startswith=pref) if pref in _PREFIJOS_EXPORT else qs
 
 
@@ -1328,21 +1379,21 @@ def _inventario_export_datos(request, categoria):
     elif categoria == 'impresoras':
         titulo, cols = 'Impresoras', ["Asset ID", "Nombre", "Modelo", "Serie", "Asignado a", "Nivel tinta", "Últ. llenado", "Impresiones", "A color", "Observaciones"]
         filas = [[i.asset_id, i.nombre, i.modelo, i.serie, i.asignado_a, i.nivel_tinta, f(i.ultima_vez_llenado),
-                  i.cantidad_impresiones, sn(i.a_color), i.observaciones or ''] for i in Impresora.objects.order_by('asset_id')]
+                  i.cantidad_impresiones, sn(i.a_color), i.observaciones or ''] for i in _filtrar_anio(request, Impresora.objects.all(), 'impresora').order_by('asset_id')]
     elif categoria == 'televisores':
         titulo, cols = 'Televisores', ["Asset ID", "Modelo", "Serie", "IP", "Grado", "Área", "Observaciones"]
-        filas = [[t.asset_id, t.modelo, t.serie, t.ip, t.grado, t.area, t.observaciones or ''] for t in Televisor.objects.order_by('asset_id')]
+        filas = [[t.asset_id, t.modelo, t.serie, t.ip, t.grado, t.area, t.observaciones or ''] for t in _filtrar_anio(request, Televisor.objects.all(), 'televisor').order_by('asset_id')]
     elif categoria == 'routers':
         titulo, cols = 'Routers', ["Asset ID", "Modelo", "Serie", "Nombre router", "IP asignada", "IP uso", "Ubicado", "Observaciones"]
-        filas = [[r.asset_id, r.modelo, r.serie, r.nombre_router, r.ip_asignada, r.ip_uso, r.ubicado, r.observaciones or ''] for r in Router.objects.order_by('asset_id')]
+        filas = [[r.asset_id, r.modelo, r.serie, r.nombre_router, r.ip_asignada, r.ip_uso, r.ubicado, r.observaciones or ''] for r in _filtrar_anio(request, Router.objects.all(), 'router').order_by('asset_id')]
     elif categoria == 'datashows':
         titulo, cols = 'DataShows', ["Asset ID", "Nombre", "Modelo", "Serie", "Estado", "Cable corriente", "HDMI", "VGA", "Extensión", "Observaciones"]
         filas = [[d.asset_id, d.nombre, d.modelo, d.serie, d.estado, sn(d.cable_corriente), sn(d.hdmi), sn(d.vga), sn(d.extension),
-                  d.observaciones or ''] for d in DataShow.objects.order_by('asset_id')]
+                  d.observaciones or ''] for d in _filtrar_anio(request, DataShow.objects.all(), 'datashow').order_by('asset_id')]
     elif categoria == 'monitores':
         titulo, cols = 'Monitores', ["Asset ID", "Modelo", "Serie", "Tipo ubicación", "Laboratorio", "Asignado a", "Observaciones"]
         filas = [[m.asset_id, m.modelo, m.serie, m.get_ubicacion_tipo_display() if m.ubicacion_tipo else '', m.laboratorio or '',
-                  m.asignado_a or '', m.observaciones or ''] for m in Monitor.objects.order_by('asset_id')]
+                  m.asignado_a or '', m.observaciones or ''] for m in _filtrar_anio(request, Monitor.objects.all(), 'monitor').order_by('asset_id')]
     else:
         return None
     return titulo, cols, [[('' if v is None else str(v)) for v in fila] for fila in filas]

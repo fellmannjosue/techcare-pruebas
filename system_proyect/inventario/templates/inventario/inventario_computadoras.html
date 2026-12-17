@@ -9,6 +9,7 @@
 {% block page_actions %}{% endblock %}
 
 {% block content %}
+{% include 'inventario/_anio_panel.html' %}{# <--- hecho por claude code (16-dic-2026): selector de año + pendientes #}
 {# <--- hecho por claude code (22-oct-2026): el formulario "Agregar" se movió a un modal; la página queda con la tabla. Al guardar, la vista redirige a la tabla. #}
 <div class="modal modal-blur fade" id="modalAgregarInv" tabindex="-1" aria-hidden="true"{% if form.errors %} data-errores="1"{% endif %}>
   <div class="modal-dialog modal-xl modal-dialog-centered">

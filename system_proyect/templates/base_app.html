@@ -50,6 +50,7 @@
     <button class="tc-tb-burger" type="button" id="tc-burger" aria-label="Menú"><i class="ti ti-menu-2"></i></button>
     <nav class="tc-topnav" id="tc-topnav" aria-label="Menú principal">{% if request.user.is_superuser %}{% include 'accounts/_topnav_super.html' %}{% endif %}</nav>
     <div class="tc-tb-tools">
+      {% include '_anio_global.html' %}{# <--- hecho por claude code (16-dic-2026): año global #}
       {% include 'accounts/_notificaciones.html' %}
       {% include 'accounts/_user_dropdown.html' %}
     </div>
@@ -126,6 +127,7 @@
 <link rel="stylesheet" href="{% static 'css/tc_updater_btn.css' %}?v=2">
 <script src="{% static 'js/tc_updater_btn.js' %}?v=1" defer></script>
 {% endif %}
+<script src="{% static 'js/tc_anio_global.js' %}?v=1" defer></script>{# <--- hecho por claude code (16-dic-2026): selector de año global (para todos, no solo el .exe) #}
   </div>
 </div>
 

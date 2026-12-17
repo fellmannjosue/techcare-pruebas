@@ -1,0 +1,109 @@
+{% extends 'accounts/settings_base.html' %}
+{% load static %}
+{# <--- hecho por claude code (17-dic-2026): Configuración → Años del sistema (vigente, visibles, cerrados; nada se borra) #}
+{% block title %}Años del sistema{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'accounts/css/settings_anios.css' %}?v=2">{% endblock %}
+
+{% block settings_content %}
+<div id="an-cfg" hidden data-url="{{ url_guardar }}" data-editar="{% if puede_editar %}1{% else %}0{% endif %}" data-min="{{ anio_min }}" data-max="{{ anio_max }}"></div>
+{% csrf_token %}
+
+{% if not puede_editar %}<div class="alert alert-warning">Modo solo lectura: no puedes cambiar los años desde esta sesión.</div>{% endif %}
+<div class="alert alert-info">Nada se borra: un año se <b>oculta</b> del selector o se <b>cierra</b>. Solo hay un año vigente a la vez. «Cerrado» por ahora solo se muestra, todavía no bloquea nada.</div>
+<div id="an-msg" class="alert d-none" role="alert"></div>
+<div id="an-confirma" class="alert alert-warning d-none">
+  <span id="an-confirma-txt"></span>
+  <button type="button" class="btn btn-sm btn-warning ms-2" id="an-si">Confirmar</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary ms-1" id="an-no">Cancelar</button>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">1. Años</h3></div>
+  <div class="table-responsive">
+    <table class="table card-table align-middle">
+      <thead><tr><th>Año</th><th>Vigente</th><th>Visible</th><th>Cerrado</th><th>Nota</th><th>Último cambio</th></tr></thead>
+      <tbody>
+      {% for a in anios %}
+        <tr data-anio="{{ a.anio }}">
+          <td><b>{{ a.anio }}</b>{% if a.vigente %} <span class="badge bg-green-lt text-green">vigente</span>{% endif %}</td>
+          <td><input type="radio" name="an-vigente" class="form-check-input an-vig" {% if a.vigente %}checked{% endif %} {% if not puede_editar %}disabled{% endif %}></td>
+          <td><input type="checkbox" class="form-check-input an-vis" {% if a.visible %}checked{% endif %} {% if not puede_editar or a.vigente %}disabled{% endif %}></td>
+          <td><input type="checkbox" class="form-check-input an-cer" {% if a.cerrado %}checked{% endif %} {% if not puede_editar or a.vigente %}disabled{% endif %}></td>
+          <td><input type="text" class="form-control form-control-sm an-nota" maxlength="200" value="{{ a.nota }}" {% if not puede_editar %}disabled{% endif %}></td>
+          <td class="text-muted small">{{ a.actualizado_en|date:"d/m/Y H:i" }}{% if a.actualizado_por %} · {{ a.actualizado_por.username }}{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="text-muted">Aún no hay años guardados (se usa el año del calendario).</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if puede_editar %}
+  <div class="card-footer d-flex gap-2 flex-wrap">
+    <input type="number" id="an-nuevo" class="form-control an-w120" min="{{ anio_min }}" max="{{ anio_max }}" placeholder="Año">
+    <input type="text" id="an-nuevo-nota" class="form-control an-w260" maxlength="200" placeholder="Nota (opcional)">
+    <button type="button" class="btn btn-primary" id="an-agregar"><i class="ti ti-plus me-1"></i>Agregar año</button>
+  </div>
+  {% endif %}
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">2. Módulos y año</h3></div>
+  <div class="table-responsive">
+    <table class="table card-table">
+      <thead><tr><th>Módulo</th><th>Estado</th><th>Cómo le afecta</th></tr></thead>
+      <tbody>
+      {% for m in modulos %}
+        <tr><td>{{ m.modulo }}</td><td><span class="badge bg-{{ m.color }}-lt text-{{ m.color }}">{{ m.etiqueta }}</span></td><td class="text-muted">{{ m.nota }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">3. Progreso del inventario hacia el {{ objetivo }}</h3></div>
+  <div class="card-body">
+    {% for f in avance %}
+    <div class="mb-2">
+      <div class="d-flex justify-content-between"><a href="{{ f.url }}">{{ f.plural }}</a><span class="text-muted">{{ f.pasados }} de {{ f.total }} ({{ f.pct }} %)</span></div>
+      <div class="progress progress-sm"><div class="progress-bar bg-primary an-barra" data-pct="{{ f.pct }}"></div></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">4. Último respaldo «solo respaldo»</h3></div>
+  <div class="card-body">
+    <ul class="mb-3">
+    {% for r in respaldos %}
+      <li><b>{{ r.titulo }}</b>:
+        {% if r.respaldo %}{{ r.respaldo.fecha|date:"d/m/Y H:i" }} · {{ r.respaldo.mb }} MB · {{ r.respaldo.nombre }}{% else %}<span class="text-danger">sin respaldo todavía</span>{% endif %}
+      </li>
+    {% endfor %}
+    </ul>
+    <div class="text-muted small mb-1">Para generarlo, en el servidor:</div>
+    <code>{{ comando_respaldo }}</code>
+  </div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header"><h3 class="card-title">5. Bitácora</h3></div>
+  <div class="table-responsive">
+    <table class="table card-table">
+      <thead><tr><th>Fecha</th><th>Usuario</th><th>Año</th><th>Tipo</th><th>Vigente</th><th>Visible</th><th>Cerrado</th><th>Nota</th></tr></thead>
+      <tbody>
+      {% for b in bitacora %}
+        <tr><td>{{ b.fecha|date:"d/m/Y H:i" }}</td><td>{{ b.usuario }}</td><td>{{ b.anio }}</td><td>{{ b.tipo }}</td>
+          <td>{{ b.vigente|yesno:"Sí,No" }}</td><td>{{ b.visible|yesno:"Sí,No" }}</td><td>{{ b.cerrado|yesno:"Sí,No" }}</td><td>{{ b.nota }}</td></tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-muted">Sin cambios registrados.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}<script src="{% static 'accounts/js/settings_anios.js' %}?v=1"></script>{% endblock %}

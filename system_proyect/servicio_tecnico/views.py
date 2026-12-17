@@ -14,6 +14,7 @@ from inventario.models import Computadora, Monitor, Televisor, Impresora, Router
 from inventario.permisos import puede_inventario   # <--- hecho por claude code (seguridad 05-nov-2026): mismo criterio que las vistas de Inventario
 from mantenimiento.models import MaintenanceRecord
 from mantenimiento import anio as anio_lib   # <--- hecho por claude code (16-dic-2026): selector de año
+from inventario import anio as inv_anio   # <--- hecho por claude code (16-dic-2026): inventario por año
 
 
 def _puede_inventario(u):
@@ -42,13 +43,15 @@ def hub(request):
     # ── Inventario ──
     inventario = []
     if ver_inv:
+        # <--- hecho por claude code (16-dic-2026): los conteos son los del AÑO elegido (2027 arranca en 0; ver inventario/anio.py) y los enlaces conservan ?anio=
+        _n = lambda tipo: inv_anio.contar(tipo, anio)
         inventario = [
-            {'t': 'Computadoras', 's': 'Inventario y gestión', 'i': 'ti-device-desktop', 'c': '#3b82f6', 'n': Computadora.objects.count(), 'url': reverse('inventario:inventario_computadoras')},
-            {'t': 'Monitores',    's': 'Control de monitores', 'i': 'ti-device-imac',    'c': '#64748b', 'n': Monitor.objects.count(),     'url': reverse('inventario:inventario_monitores')},
-            {'t': 'Televisores',  's': 'Registro y control',   'i': 'ti-device-tv',      'c': '#06b6d4', 'n': Televisor.objects.count(),   'url': reverse('inventario:inventario_televisores')},
-            {'t': 'Impresoras',   's': 'Gestión e insumos',    'i': 'ti-printer',        'c': '#f97316', 'n': Impresora.objects.count(),   'url': reverse('inventario:inventario_impresoras')},
-            {'t': 'Routers',      's': 'Inventario de red',    'i': 'ti-wifi',           'c': '#22c55e', 'n': Router.objects.count(),      'url': reverse('inventario:inventario_routers')},
-            {'t': 'DataShows',    's': 'Proyectores',          'i': 'ti-video',          'c': '#a855f7', 'n': DataShow.objects.count(),    'url': reverse('inventario:inventario_datashows')},
+            {'t': 'Computadoras', 's': 'Inventario y gestión', 'i': 'ti-device-desktop', 'c': '#3b82f6', 'n': _n('computadora'), 'url': reverse('inventario:inventario_computadoras') + qa},
+            {'t': 'Monitores',    's': 'Control de monitores', 'i': 'ti-device-imac',    'c': '#64748b', 'n': _n('monitor'),     'url': reverse('inventario:inventario_monitores') + qa},
+            {'t': 'Televisores',  's': 'Registro y control',   'i': 'ti-device-tv',      'c': '#06b6d4', 'n': _n('televisor'),   'url': reverse('inventario:inventario_televisores') + qa},
+            {'t': 'Impresoras',   's': 'Gestión e insumos',    'i': 'ti-printer',        'c': '#f97316', 'n': _n('impresora'),   'url': reverse('inventario:inventario_impresoras') + qa},
+            {'t': 'Routers',      's': 'Inventario de red',    'i': 'ti-wifi',           'c': '#22c55e', 'n': _n('router'),      'url': reverse('inventario:inventario_routers') + qa},
+            {'t': 'DataShows',    's': 'Proyectores',          'i': 'ti-video',          'c': '#a855f7', 'n': _n('datashow'),    'url': reverse('inventario:inventario_datashows') + qa},
             # <--- hecho por claude code (22-oct-2026): Inventario General salió a su propio grupo (Panel Principal)
         ]
     total_equipos = sum(x['n'] for x in inventario)
@@ -97,6 +100,9 @@ def hub(request):
         {'t': 'Router',      'i': 'ti-wifi',           'c': '#22c55e', 'url': reverse('inventario:inventario_routers') + '?nuevo=1'},
         {'t': 'DataShow',    'i': 'ti-video',          'c': '#a855f7', 'url': reverse('inventario:inventario_datashows') + '?nuevo=1'},
     ] if ver_inv else [])
+    if qa:   # registrar viendo otro año: el equipo nuevo entra directo a ese año
+        for x in reg_inv:
+            x['url'] += '&' + qa[1:]
     reg_mant = ([
         {'t': 'Computadora', 'i': 'ti-device-desktop', 'c': '#206bc4', 'url': _mf('computadoras', '1')},
         {'t': 'Impresora',   'i': 'ti-printer',        'c': '#f76707', 'url': _mf('impresoras', '1')},
@@ -129,7 +135,7 @@ def hub(request):
         if ver_inv:
             # decisión del usuario (16-dic-2026): cuenta el último control de CUALQUIER año (sin filtro de año)
             con_control = set(MaintenanceRecord.objects.filter(tipo_equipo='control', computadora__isnull=False).values_list('computadora_id', flat=True))
-            sin_control = Computadora.objects.exclude(asset_id__icontains='LAB').exclude(pk__in=con_control).count()
+            sin_control = inv_anio.filtrar(Computadora.objects.all(), 'computadora', anio).exclude(asset_id__icontains='LAB').exclude(pk__in=con_control).count()
             if sin_control:
                 alertas.append({'nivel': 'info', 'i': 'ti-clipboard-x', 't': f'{sin_control} computadoras sin Control de equipo',
                                 's': 'Equipos de general que aún no tienen evaluación registrada', 'url': reverse('mantenimiento:fichas', args=['control']) + qa})

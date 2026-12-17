@@ -28,6 +28,8 @@ class AnioTests(TestCase):
         cls.r27 = _ficha('ANAMAESCTRL-003', 'control', datetime.date(2027, 2, 1))
 
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()   # <--- hecho por claude code (17-dic-2026): la caché de años no se deshace con la BD de cada prueba
         self.client.force_login(self.su)
         # solo se simula el año actual (parchar timezone.now caducaría la sesión de prueba y daría 302 al login)
         p = patch('mantenimiento.anio.anio_actual', return_value=2027)
@@ -49,7 +51,7 @@ class AnioTests(TestCase):
         self.assertEqual(r.status_code, 200, getattr(r, 'url', ''))
         self.assertEqual(r.context['kpi_total'], 2)
         self.assertEqual(r.context['anio'], 2026)
-        r = self.client.get('/mantenimiento/control/', **KW)   # 2027 por defecto
+        r = self.client.get('/mantenimiento/control/?anio=2027', **KW)   # 2027 (el año ahora persiste en la sesión)
         self.assertEqual(r.context['kpi_total'], 1)
         self.assertContains(r, 'data-anio-selector')
 
@@ -93,7 +95,7 @@ class AnioTests(TestCase):
         ws = load_workbook(BytesIO(r.content)).active
         self.assertIn('2026', ws['A1'].value)
         filas_2026 = ws.max_row
-        r = self.client.get('/mantenimiento/reporte/prestamo.xlsx', **KW)
+        r = self.client.get('/mantenimiento/reporte/prestamo.xlsx?anio=2027', **KW)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(filas_2026 - load_workbook(BytesIO(r.content)).active.max_row, 1)
 
@@ -112,3 +114,51 @@ class AnioTests(TestCase):
     def test_ficha_por_id_funciona_en_cualquier_anio(self):
         r = self.client.get(f'/mantenimiento/download/{self.r26.pk}/', **KW)
         self.assertNotEqual(r.status_code, 404)
+
+    # ── año GLOBAL (sesión) ── <--- hecho por claude code (16-dic-2026)
+    def test_anio_persiste_en_la_sesion(self):
+        self.client.get('/mantenimiento/control/?anio=2026', **KW)
+        r = self.client.get('/mantenimiento/control/', **KW)   # sin parámetro: sigue en 2026
+        self.assertEqual(r.context['anio'], 2026)
+        self.assertEqual(r.context['kpi_total'], 2)
+        r = self.client.get('/servicio-tecnico/', **KW)
+        self.assertEqual(r.context['anio'], 2026)
+        self.assertEqual(r.context['tc_anio'], 2026)
+        self.assertFalse(r.context['tc_anio_es_actual'])
+        self.assertContains(r, 'data-tc-anio')
+        # ?anio= igual al actual vuelve al año actual y también persiste
+        self.client.get('/mantenimiento/control/?anio=2027', **KW)
+        self.assertEqual(self.client.get('/mantenimiento/control/', **KW).context['anio'], 2027)
+
+    def test_endpoint_global_guarda_el_anio(self):
+        r = self.client.post('/core/anio/', {'anio': '2026'}, **KW)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {'ok': True, 'anio': 2026})
+        self.assertEqual(self.client.session['tc_anio'], 2026)
+        self.assertEqual(self.client.get('/mantenimiento/control/', **KW).context['anio'], 2026)
+        self.assertEqual(self.client.get('/core/anio/', **KW).status_code, 405)
+
+    def test_anio_invalido_se_ignora(self):
+        self.client.post('/core/anio/', {'anio': '2026'}, **KW)
+        for malo in ('abc', '²²²²', '1999', '2099', ''):
+            self.assertEqual(self.client.post('/core/anio/', {'anio': malo}, **KW).status_code, 400, malo)
+            self.assertEqual(self.client.get('/mantenimiento/control/', {'anio': malo}, **KW).context['anio'], 2026, malo)
+        self.assertEqual(self.client.session['tc_anio'], 2026)
+
+    def test_inventario_comparte_el_anio(self):
+        self.client.post('/core/anio/', {'anio': '2026'}, **KW)
+        r = self.client.get('/inventario/computadoras/', **KW)
+        self.assertEqual(r.context['anio'], 2026)
+
+    def test_auditor_puede_cambiar_el_anio(self):
+        from django.contrib.auth.models import Group
+        aud = User.objects.create_user('aud', 'a@ana-hn.org', 'x')
+        aud.groups.add(Group.objects.get_or_create(name='auditoria')[0])
+        self.client.force_login(aud)
+        r = self.client.post('/core/anio/', {'anio': '2026'}, **KW)
+        self.assertEqual(r.status_code, 200)
+
+    def test_sin_sesion_no_cambia_el_anio(self):
+        self.client.logout()
+        r = self.client.post('/core/anio/', {'anio': '2026'}, **KW)
+        self.assertEqual(r.status_code, 302)   # el login lo exige

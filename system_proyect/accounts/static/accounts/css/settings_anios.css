@@ -1,0 +1,6 @@
+/* <--- hecho por claude code (17-dic-2026): Configuración → Años del sistema */
+.an-barra { min-width: 2px; }
+#an-msg.alert-success { border-left: 4px solid #2fb344; }
+#an-msg.alert-danger { border-left: 4px solid #d63939; }
+.an-w120 { max-width: 120px; }
+.an-w260 { max-width: 260px; }

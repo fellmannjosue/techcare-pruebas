@@ -1,0 +1,11 @@
+{# <--- hecho por claude code (16-dic-2026): selector de año GLOBAL de la barra superior (JS en tc_anio_global.js) #}
+{% if tc_anios %}
+<div class="tc-anio-global d-flex align-items-center gap-1 me-2" data-tc-anio-url="{% url 'cambiar_anio' %}">
+  {% if tc_anio_cerrado %}<span class="badge bg-red-lt text-red" title="Año cerrado: se consulta, no se modifica"><i class="ti ti-lock me-1"></i>{{ tc_anio }} cerrado (solo lectura)</span>{% endif %}
+  {% if not tc_anio_es_actual %}<span class="badge bg-yellow-lt text-yellow" title="Estás viendo un año distinto al actual">Viendo {{ tc_anio }}</span>{% endif %}
+  <i class="ti ti-calendar" aria-hidden="true"></i>
+  <select class="form-select form-select-sm w-auto" data-tc-anio aria-label="Año de trabajo">
+    {% for a in tc_anios %}<option value="{{ a }}"{% if a == tc_anio %} selected{% endif %}>{{ a }}{% if a == tc_anio_actual %} (actual){% endif %}</option>{% endfor %}
+  </select>
+</div>
+{% endif %}

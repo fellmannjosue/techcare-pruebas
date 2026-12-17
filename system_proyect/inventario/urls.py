@@ -33,6 +33,7 @@ urlpatterns = [
     path("general/tipo-lote/", views.item_general_tipo_lote, name="item_general_tipo_lote"),   # <--- hecho por claude code (12-nov-2026)
     path("general/categoria/add/", views.categoria_general_add, name="categoria_general_add"),
 
+    path("anio/pasar/", views.pasar_a_anio, name="pasar_a_anio"),   # <--- hecho por claude code (16-dic-2026): Confirmar equipos en un año
     path("registros/", views.inventario_registros, name="inventario_registros"),
     path("registros/excel/<str:categoria>/", views.exportar_excel_inventario, name="exportar_excel"),
     path("registros/pdf/<str:categoria>/", views.exportar_pdf_inventario, name="exportar_pdf"),  # <--- hecho por claude code (17-sep-2026)
